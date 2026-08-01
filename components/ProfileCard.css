@@ -1,0 +1,347 @@
+
+/* Variables for colors matching the navy blue theme */
+.pc-wrapper {
+  --pc-blue-dark: #02040a;
+  --pc-blue-mid: #0f172a;
+  --pc-blue-light: #334155;
+  --pc-accent: #6b7ab8;
+  
+  /* App Theme Colors for Glows */
+  --glow-primary: 139, 92, 246; /* Violet/Purple */
+  --glow-secondary: 59, 130, 246; /* Blue */
+
+  perspective: 1200px;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 2/3; /* Portrait Ratio */
+  position: relative;
+  z-index: 10;
+  
+  /* Default transform variables */
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 50%;
+  --opacity: 0;
+}
+
+.pc-glow-back {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 140%;
+  height: 120%;
+  /* Updated to Purple/Blue Ambient Glow */
+  background: radial-gradient(circle, rgba(var(--glow-primary), 0.25) 0%, transparent 70%);
+  filter: blur(60px);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.pc-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 32px;
+  background-color: var(--pc-blue-dark);
+  overflow: hidden;
+  box-shadow: 
+    0 50px 100px -20px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  
+  /* The Tilt Transform */
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 0.1s cubic-bezier(0.05, 0.05, 0.05, 1);
+  will-change: transform;
+}
+
+/* --- BACKGROUND --- */
+.pc-bg-gradient {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 120% at 50% 0%, 
+    var(--pc-blue-light) 0%, 
+    var(--pc-blue-mid) 40%, 
+    var(--pc-blue-dark) 100%
+  );
+  z-index: 1;
+}
+
+.pc-bg-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+.pc-bg-glyphs {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.pc-glyph {
+  position: absolute;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  opacity: 0.6;
+}
+
+.pc-glyph-1 {
+  top: 15%;
+  left: -10%;
+  width: 150px;
+  height: 150px;
+  transform: rotate(15deg);
+  mask-image: linear-gradient(to bottom, black, transparent);
+}
+
+.pc-glyph-2 {
+  top: 10%;
+  right: -20px;
+  width: 100px;
+  height: 100px;
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+  opacity: 0.4;
+}
+
+/* --- IMAGE HANDLING --- */
+.pc-image-container {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%; /* Changed to 100% to fill card */
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  align-items: center; /* Center aligned instead of flex-end */
+  pointer-events: none;
+  transform: translateZ(20px);
+}
+
+.pc-image-grayscale {
+  width: 100%; /* Changed to 100% */
+  height: 100%; /* Changed to 100% */
+  object-fit: cover; /* Changed to cover */
+  object-position: center; /* Changed to center */
+  /* Monochrome aesthetic logic */
+  filter: grayscale(100%) contrast(1.15) brightness(1.05);
+}
+
+.pc-image-tint {
+  position: absolute;
+  inset: 0;
+  /* Gradient matches card background for seamless blend */
+  background: linear-gradient(to bottom, transparent 30%, var(--pc-blue-mid) 80%, var(--pc-blue-dark) 100%);
+  mix-blend-mode: hard-light;
+  opacity: 0.7; 
+}
+
+.pc-image-mask {
+  position: absolute;
+  inset: 0;
+  /* Fade out bottom heavily */
+  background: linear-gradient(to top, var(--pc-blue-dark) 0%, transparent 40%);
+  z-index: 2;
+}
+
+/* --- TEXT CONTENT --- */
+.pc-content {
+  position: relative;
+  z-index: 20;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 48px 24px 28px 24px;
+  transform: translateZ(40px);
+}
+
+.pc-spacer {
+  flex: 1;
+}
+
+.pc-header {
+  text-align: center;
+  margin-bottom: 0;
+  margin-top: 20px;
+}
+
+.pc-header h2 {
+  color: white;
+  font-family: 'Inter', sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  margin: 0;
+  text-shadow: 0 4px 20px rgba(0,0,0,0.8);
+  letter-spacing: -0.02em;
+}
+
+.pc-header p {
+  color: #94a3b8;
+  font-size: 15px;
+  font-weight: 500;
+  margin-top: 6px;
+  letter-spacing: 0.01em;
+}
+
+/* --- PILL --- */
+.pc-pill {
+  width: 100%;
+  height: 80px;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 40px -10px rgba(0,0,0,0.6);
+  overflow: hidden;
+  position: relative;
+  transition: transform 0.2s;
+}
+
+/* Glossy highlight on pill */
+.pc-pill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(to bottom, rgba(255,255,255,0.05), transparent);
+  pointer-events: none;
+}
+
+.pc-pill-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 100%;
+  padding: 0 20px;
+}
+
+.pc-pill-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pc-mini-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  padding: 2px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+}
+
+.pc-mini-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  filter: grayscale(100%);
+}
+
+.pc-user-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.pc-handle {
+  color: white;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.pc-status {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.pc-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px 20px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.pc-btn:hover {
+  background: rgba(139, 92, 246, 0.2); /* Hover tint matching purple */
+  border-color: rgba(139, 92, 246, 0.4);
+  box-shadow: 0 0 15px rgba(139, 92, 246, 0.2);
+}
+
+/* --- SHINE EFFECTS --- */
+
+/* 1. Permanent Ambient Shine (Glass reflection) */
+.pc-shine::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Slightly colored ambient shine */
+  background: linear-gradient(125deg, transparent 30%, rgba(139, 92, 246, 0.05) 45%, transparent 60%);
+  pointer-events: none;
+  z-index: 50;
+}
+
+/* 2. Dynamic Mouse Follow Shine - Aesthetic Matched */
+.pc-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  /* Using Variable Colors: Violet/Purple glow */
+  background: radial-gradient(
+    600px circle at var(--mx) var(--my), 
+    rgba(var(--glow-primary), 0.25), 
+    transparent 50%
+  );
+  z-index: 50;
+  pointer-events: none;
+  /* Color Dodge creates a neon-like glow on dark backgrounds */
+  mix-blend-mode: color-dodge; 
+  opacity: var(--opacity);
+  transition: opacity 0.2s ease;
+}
+
+.pc-border-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  padding: 1.5px;
+  /* Gradient Border Glow: Purple to Blue */
+  background: radial-gradient(
+    350px circle at var(--mx) var(--my), 
+    rgba(192, 132, 252, 0.8), /* Lighter Purple */
+    rgba(59, 130, 246, 0.4) 40%, /* Blue */
+    transparent 60%
+  );
+  -webkit-mask: 
+     linear-gradient(#fff 0 0) content-box, 
+     linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 51;
+  opacity: var(--opacity);
+  mix-blend-mode: screen;
+}

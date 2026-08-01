@@ -1,0 +1,5 @@
+{
+  "name": "DevPortfolio",
+  "description": "A high-fidelity, interactive developer portfolio with a dark aesthetic, GSAP animations, and hidden terminal features.",
+  "requestFramePermissions": []
+}

@@ -1,0 +1,87 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Route the SPA's /api/* calls to the serverless functions that hold
+# the real secrets (JSONBin, ImgBB, admin auth). Keeping the path as
+# /api/* (instead of /.netlify/functions/*) is what makes these
+# same-origin, which is what lets the SameSite=Strict session cookie work.
+[[redirects]]
+  from = "/api/auth/login"
+  to = "/.netlify/functions/auth-login"
+  status = 200
+[[redirects]]
+  from = "/api/auth/logout"
+  to = "/.netlify/functions/auth-logout"
+  status = 200
+[[redirects]]
+  from = "/api/auth/status"
+  to = "/.netlify/functions/auth-status"
+  status = 200
+[[redirects]]
+  from = "/api/data"
+  to = "/.netlify/functions/data-get"
+  status = 200
+[[redirects]]
+  from = "/api/data/save"
+  to = "/.netlify/functions/data-save"
+  status = 200
+[[redirects]]
+  from = "/api/messages"
+  to = "/.netlify/functions/messages-get"
+  status = 200
+[[redirects]]
+  from = "/api/contact"
+  to = "/.netlify/functions/contact-submit"
+  status = 200
+[[redirects]]
+  from = "/api/upload-image"
+  to = "/.netlify/functions/upload-image"
+  status = 200
+[[redirects]]
+  from = "/api/security/log"
+  to = "/.netlify/functions/security-log"
+  status = 200
+[[redirects]]
+  from = "/api/security/revoke"
+  to = "/.netlify/functions/security-revoke"
+  status = 200
+
+# Security headers applied to ALL routes
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Prevent clickjacking
+    X-Frame-Options = "DENY"
+    # Prevent MIME sniffing
+    X-Content-Type-Options = "nosniff"
+    # Enable XSS protection in older browsers
+    X-XSS-Protection = "1; mode=block"
+    # Only send referrer on same origin
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # Permissions policy - lock down browser features
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+    # Content Security Policy
+    # Note: JSONBin and ImgBB are no longer called from the browser — those
+    # secrets now live only in Netlify Functions — so they're dropped from
+    # connect-src. EmailJS stays because the contact form calls it directly
+    # with its public (non-secret) key.
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' https://api.emailjs.com; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none';"
+    # HTTPS strict transport (Netlify handles HTTPS, this reinforces it)
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+
+# Cache static assets aggressively
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# SPA routing - redirect all paths to index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

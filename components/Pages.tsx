@@ -642,11 +642,11 @@ export const AchievementsGallery: React.FC = () => {
                     ))}
 
                     {/* Folder back panel + tab */}
-                    <div className="absolute inset-x-0 bottom-0 h-36 md:h-40 bg-gradient-to-b from-amber-500 to-amber-600 rounded-b-2xl rounded-tr-2xl shadow-2xl border border-amber-400/40" />
-                    <div className="absolute left-4 top-3 md:top-2 w-20 h-6 bg-amber-500 rounded-t-md" />
+                    <div className="absolute inset-x-0 bottom-0 h-36 md:h-40 bg-gradient-to-b from-sky-400 to-sky-500 rounded-b-2xl rounded-tr-2xl shadow-2xl border border-sky-300/40" />
+                    <div className="absolute left-4 top-3 md:top-2 w-20 h-6 bg-sky-400 rounded-t-md" />
 
                     {/* Folder front flap — sits lower, tucking the peeking photos "inside" */}
-                    <div className="absolute inset-x-0 bottom-0 h-24 md:h-28 bg-gradient-to-b from-amber-400 to-amber-500 rounded-b-2xl shadow-inner border-t border-amber-300/60 group-hover:h-20 md:group-hover:h-24 transition-all duration-300" />
+                    <div className="absolute inset-x-0 bottom-0 h-24 md:h-28 bg-gradient-to-b from-sky-300 to-sky-400 rounded-b-2xl shadow-inner border-t border-sky-200/60 group-hover:h-20 md:group-hover:h-24 transition-all duration-300" />
 
                     <div className="absolute inset-x-0 bottom-5 flex flex-col items-center justify-center gap-1 text-black/80">
                         <FolderOpen size={22} className="opacity-80" />
@@ -666,7 +666,7 @@ export const AchievementsGallery: React.FC = () => {
                         onClick={() => setIsOpen(false)}
                     >
                         <motion.div
-                            className="bg-[#0a0a0a] border border-amber-500/20 rounded-3xl w-full max-w-5xl max-h-[85vh] overflow-y-auto p-6 md:p-10 relative scrollbar-thin scrollbar-thumb-white/10"
+                            className="bg-[#0a0a0a] border border-sky-500/20 rounded-3xl w-full max-w-5xl max-h-[85vh] overflow-y-auto p-6 md:p-10 relative scrollbar-thin scrollbar-thumb-white/10"
                             initial={{ scale: 0.85, opacity: 0, y: 20 }}
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.9, opacity: 0 }}

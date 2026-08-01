@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useLayoutEffect, useEffect } from 'react';
 import { Plus, Edit, Trash2, RefreshCw, ChevronRight, ChevronLeft, Search, ShieldCheck, Shield, Lock, AlertTriangle, ArrowRight, X, Save, Home, User, Briefcase, Award, FileText, Code, BookOpen, MessageSquare, Mail, LayoutDashboard, CheckCircle, Tag, Upload, Wand2, Cloud, Image as ImageIcon, AlignLeft, GripVertical, Calendar, Globe, MapPin, Zap, Instagram, Linkedin, Github, Layers, Activity, Server, Cpu, Type, Terminal, List } from 'lucide-react';
 import { gsap } from 'gsap';
@@ -832,9 +831,12 @@ const CollectionEditor = ({ title, category, items, onAdd, onUpdate, onRemove }:
     const [editingId, setEditingId] = useState<string | null>(null);
 
     const handleCreate = () => {
+        // Auto-number sequentially within this category (01, 02, 03, ...)
+        // instead of always starting a new item at '01'.
+        const nextNumber = String(items.length + 1).padStart(2, '0');
         const newItem: Project = {
             id: Date.now().toString(),
-            number: '01',
+            number: nextNumber,
             title: 'New ' + category,
             role: category === 'blog' ? 'Guest Author' : 'Lead Developer', 
             category: category,
@@ -905,6 +907,7 @@ const CollectionEditor = ({ title, category, items, onAdd, onUpdate, onRemove }:
                     {/* LEFT COLUMN: Metadata */}
                     <div className="space-y-4">
                         <Input label="Display Title" value={item.title} onChange={(e: any) => onUpdate({...item, title: e.target.value})} />
+                        <Input label="Display Number (e.g. 01, 02, 03)" value={item.number} onChange={(e: any) => onUpdate({...item, number: e.target.value})} />
                         <TextArea label="Short Description (card preview text)" value={item.description} onChange={(e: any) => onUpdate({...item, description: e.target.value})} rows={3} placeholder="A short summary shown on the grid card and detail page header." />
                         <div className="bg-black/20 p-4 rounded-xl border border-white/5">
                             <h4 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Grid Thumbnail</h4>

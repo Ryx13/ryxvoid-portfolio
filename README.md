@@ -1,90 +1,145 @@
-# ryxvoid.xyz — Personal Portfolio
+# ryxvoid.xyz — Portfolio & Security Blog
 
-> **Ryan Dube** | Offensive Security · Penetration Testing · BSc Computer Science @ Wits
+Source for [ryxvoid.xyz](https://ryxvoid.xyz), my personal portfolio and security
+writeup blog. It's a React/TypeScript SPA with a hidden admin CMS behind it: every
+project, certificate, and blog post on the live site is content I can add or edit
+through a login-gated panel, backed by serverless functions rather than a database
+I have to run myself.
 
-[![Netlify Status](https://api.netlify.com/api/v1/badges/your-badge-id/deploy-status)](https://ryxvoid.xyz)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+The interesting part of this repo isn't really the frontend — it's the auth and
+secret-handling layer behind it, since a personal site with an admin panel is still an
+authenticated write path sitting on the public internet, and I wanted to treat it like
+one.
 
----
+## Stack
 
-## Overview
+- **React 19 + TypeScript**, built with **Vite**
+- **Tailwind CSS**, **GSAP** (scroll-triggered animations) and **OGL** (WebGL
+  background effects)
+- **Netlify Functions** (serverless, Node) for every operation that touches a secret
+- **Netlify Blobs** for rate-limit / session-revocation state
+- **JSONBin.io** as the content store (projects, certificates, blog posts, guestbook
+  messages)
+- **ImgBB** for image hosting (project screenshots, blog images)
+- **EmailJS** for the contact form
+- Deployed on **Netlify**
 
-This is the source code for [ryxvoid.xyz](https://ryxvoid.xyz) — a production portfolio website built with React, TypeScript, and Vite. It features a dark hacker aesthetic, GSAP-powered animations, a hidden terminal interface, and a password-protected admin panel for live content management.
+## Why serverless functions instead of calling third-party APIs from the browser
 
-The site showcases certifications (eJPT, ICCA, ISC2 CC), projects, blog writeups, and professional experience — built to represent an offensive security professional's personal brand.
+The earlier version of this site called JSONBin and ImgBB directly from client-side
+JS, which meant their write keys had to be shipped in the bundle. Anyone could open dev
+tools and pull the JSONBin access key straight out of the JS, and use it to write
+directly to my content store. The current version moves every one of those calls
+behind a Netlify Function:
 
----
+```
+Browser  →  /api/*  (same-origin)  →  Netlify Function  →  JSONBin / ImgBB / EmailJS
+```
 
-## Features
+The browser never sees the JSONBin key, the ImgBB key, or the admin password hash —
+those exist only as server-side environment variables the functions read at runtime.
+`config.ts` documents this explicitly and is the one place client-side env vars are
+allowed to live, specifically so it's obvious at a glance what's safe to expose and
+what isn't:
 
-- **Animated landing page** with a GSAP-powered letter-by-letter title reveal and interactive thread background
-- **Capabilities section** with tabbed interface: Skills, Experience, Education, and Services
-- **Showcase section** displaying projects, certificates, and blog posts with a full detail view
-- **Contact form** integrated with EmailJS for direct message delivery
-- **Hidden terminal** accessible via a keyboard shortcut in the navbar — type `admin` to trigger authentication
-- **Admin panel** (`AdminOS`) — a password-protected CMS dashboard to edit all content live, including blog posts with rich content blocks (text, headers, code, images, lists)
-- **JSONBin cloud sync** — optional, admin changes persist across sessions
-- **Security-first build** — no secrets in source code, Netlify security headers, CSP enforced
+```ts
+// IMPORTANT: Nothing in this file is secret. Any variable read via
+// import.meta.env.VITE_* is bundled directly into the JS shipped to
+// every visitor's browser — so real secrets (the JSONBin write key,
+// the ImgBB key, the admin password) are NEVER kept here.
+```
 
----
+## Admin authentication
 
-## Tech Stack
+The admin login (`/netlify/functions/auth-login.mjs`) doesn't use a third-party auth
+provider — it's a small, self-contained implementation, deliberately kept simple
+because there's exactly one admin account:
 
-| Layer | Technology |
-|---|---|
-| Framework | React 19 + TypeScript |
-| Build Tool | Vite 6 |
-| Animations | GSAP 3 + Framer Motion |
-| Styling | Tailwind CSS (via CDN in index.html) |
-| Icons | Lucide React |
-| 3D / Canvas | OGL (Threads background) |
-| Email | EmailJS |
-| Image Upload | ImgBB API |
-| Data Persistence | JSONBin.io |
-| Deployment | Netlify |
+- **Password hashing** — Node's built-in `scrypt`, salted, stored as `salt:hash`.
+  `scripts/hash-password.mjs` generates the value that goes into the
+  `ADMIN_PASSWORD_HASH` environment variable; the plaintext password never touches a
+  file or the repo.
+- **Sessions** — stateless, signed tokens (HMAC-SHA256 over a JSON payload) carried in
+  an `HttpOnly`, `SameSite=Strict` cookie. No session database — the signature is the
+  only thing that needs verifying, using `crypto.timingSafeEqual` to avoid timing
+  attacks on the comparison.
+- **"Log out everywhere"** — every token embeds a `sessionVersion` number. Bumping that
+  counter (stored in Netlify Blobs) instantly invalidates every previously issued
+  token without needing to track individual sessions.
+- **Rate limiting** — 5 failed attempts per IP per 15-minute window, tracked in Netlify
+  Blobs, with `Retry-After` returned on a 429.
+- **CSRF** — every state-changing function checks `isSameOrigin(request)` before doing
+  anything, since the `/api/*` redirect (see below) is what makes the session cookie
+  same-origin in the first place.
 
----
+## Why `/api/*` and not `/.netlify/functions/*`
 
-## Project Structure
+`netlify.toml` redirects `/api/auth/login` → `/.netlify/functions/auth-login`, etc.,
+rather than calling the Netlify function paths directly:
+
+```toml
+[[redirects]]
+  from = "/api/auth/login"
+  to = "/.netlify/functions/auth-login"
+  status = 200
+```
+
+Keeping the path under `/api/*` keeps every request same-origin from the browser's
+point of view, which is what allows the `SameSite=Strict` session cookie to work at
+all — a cross-origin call to the raw Netlify Functions domain wouldn't carry it.
+
+## Security headers
+
+`netlify.toml` sets a full header set on every route: a Content Security Policy scoped
+to only the origins actually used (`self` plus EmailJS, since that's the one service
+still called directly from the browser with a public, rate-limited key), HSTS,
+`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and a locked-down
+`Permissions-Policy` disabling camera/mic/geolocation/payment access the site never
+needs.
+
+## Structure
 
 ```
 ryxvoid-portfolio/
+├── App.tsx                    # Root component — routing between sections, admin gating
+├── config.ts                   # Client-safe config only (see note above)
+├── types.ts                     # Shared TypeScript types (Project, ContentBlock, etc.)
 ├── components/
-│   ├── Admin.tsx          # Admin panel CMS + login
-│   ├── Backgrounds.tsx    # CircuitBoard, CyberGrid SVG backgrounds
-│   ├── BlurText.tsx       # Blur animation text component
-│   ├── DataContext.tsx    # Global state + JSONBin sync
-│   ├── Layout.tsx         # Navbar + CipherTitle component
-│   ├── LightPillar.tsx    # Decorative light beam component
-│   ├── Magnet.tsx         # Magnetic hover interaction
-│   ├── Pages.tsx          # All page sections (Home, About, Capabilities, Contact)
-│   ├── ProfileCard.tsx    # Tilt-effect profile card
-│   ├── Showcase.tsx       # Project/cert/blog grid + detail view
-│   ├── SpotlightCard.tsx  # Mouse-tracking spotlight card effect
-│   ├── StarBorder.tsx     # Animated star border component
-│   ├── Terminal.tsx       # Hidden terminal modal
-│   ├── Threads.tsx        # OGL-powered animated thread background
-│   └── Workflow.tsx       # Methodology workflow section
-├── config.ts              # Environment variable config (NO hardcoded secrets)
-├── types.ts               # TypeScript type definitions
-├── App.tsx                # Root component + routing logic
-├── index.tsx              # Entry point
-├── index.html             # HTML shell + Tailwind CDN
-├── vite.config.ts         # Vite config with chunk splitting
-├── netlify.toml           # Netlify build config + security headers
-└── .gitignore             # Excludes .env files and node_modules
+│   ├── Layout.tsx                # Navbar / page chrome
+│   ├── Pages.tsx                  # Home, About, Skills/Education, Contact/Guestbook sections
+│   ├── Showcase.tsx                # Projects / certificates / blog — shared card + detail-view renderer
+│   ├── Admin.tsx                    # Admin login form + CMS panel
+│   ├── DataContext.tsx               # Fetches/caches site content from /api/data
+│   ├── Terminal.tsx                   # Hidden interactive terminal easter egg (leads to admin login)
+│   ├── ProfileCard.tsx, SpotlightCard.tsx, StarBorder.tsx   # Reusable UI primitives
+│   └── Backgrounds.tsx, Threads.tsx, LightPillar.tsx, Magnet.tsx  # OGL/WebGL/GSAP visual effects
+├── netlify/
+│   └── functions/
+│       ├── _lib/
+│       │   ├── password.mjs          # scrypt hash/verify
+│       │   ├── session.mjs             # HMAC session tokens, same-origin check
+│       │   └── security-store.mjs       # Netlify Blobs — rate limiting, login log, session version
+│       ├── auth-login.mjs, auth-logout.mjs, auth-status.mjs
+│       ├── data-get.mjs, data-save.mjs      # Read/write site content (JSONBin), auth-gated on save
+│       ├── messages-get.mjs, contact-submit.mjs   # Guestbook / contact form
+│       ├── upload-image.mjs                        # Proxies image uploads to ImgBB
+│       └── security-log.mjs, security-revoke.mjs     # Admin security dashboard
+├── scripts/
+│   └── hash-password.mjs        # CLI: generate an ADMIN_PASSWORD_HASH value
+└── netlify.toml                  # Redirects, security headers, build config
 ```
 
----
+### Content model
 
-## Getting Started
+Projects, certificates, and blog posts all share one shape (`Project` in `types.ts`)
+with a `category` field distinguishing them, and a `contentBlocks` array (paragraph,
+heading, image, code, etc.) that `Showcase.tsx` renders generically for both project
+case-studies and blog articles. Adding a new HTB writeup or a new project doesn't
+require touching component code — it's a content entry made through the admin panel,
+saved via `POST /api/data/save`, and re-rendered by the same detail view either type
+uses.
 
-### Prerequisites
-
-- Node.js 18+
-- npm or yarn
-
-### Installation
+## Local development
 
 ```bash
 git clone https://github.com/Ryx13/ryxvoid-portfolio.git
@@ -92,122 +147,49 @@ cd ryxvoid-portfolio
 npm install
 ```
 
-### Environment Variables
-
-**Never commit secrets.** Create a `.env.local` file in the project root (it is gitignored):
-
-```env
-# JSONBin — for admin panel cloud persistence (optional, site works without it)
-VITE_JSONBIN_API_KEY=your_jsonbin_master_key
-VITE_JSONBIN_ACCESS_KEY=your_jsonbin_access_key
-VITE_JSONBIN_BIN_ID=your_bin_id
-
-# ImgBB — for image uploads in admin panel
-VITE_IMGBB_API_KEY=your_imgbb_api_key
-
-# EmailJS — for contact form
-VITE_EMAILJS_PUBLIC_KEY=your_emailjs_public_key
-VITE_EMAILJS_TEMPLATE_ID=your_template_id
-VITE_EMAILJS_SERVICE_ID=your_service_id
-
-# Admin panel password (SHA-256 hash of your chosen password)
-# Generate at: https://emn178.github.io/online-tools/sha256.html
-VITE_ADMIN_PASSWORD_HASH=your_sha256_hash_here
-```
-
-For **Netlify deployment**, add these same variables under:
-`Site Settings → Environment Variables`
-
-### Development
+Client-side env (`.env` — only the EmailJS public key, per the note above):
 
 ```bash
-npm run dev
-# Runs on http://localhost:3000
+VITE_EMAILJS_PUBLIC_KEY=...
+VITE_EMAILJS_TEMPLATE_ID=...
+VITE_EMAILJS_SERVICE_ID=...
 ```
 
-### Production Build
+The Netlify Functions need their own environment variables, which only make sense in a
+Netlify context (they read `process.env` at runtime, and several depend on Netlify
+Blobs). To run the full stack — including admin login and the CMS — locally:
 
 ```bash
-npm run build
-# Output in /dist
-npm run preview
-# Preview production build locally
+npm install -g netlify-cli
+netlify dev
 ```
 
----
+Set these in the Netlify site dashboard (Site settings → Environment variables) or in
+a local `.env` picked up by `netlify dev`:
 
-## Deployment (Netlify)
+```bash
+ADMIN_USERNAME=...
+ADMIN_PASSWORD_HASH=...     # generate with: npm run hash-password "YourPassword"
+SESSION_SECRET=...           # any long random string, e.g. `openssl rand -hex 32`
+JSONBIN_BIN_ID=...
+JSONBIN_ACCESS_KEY=...
+IMGBB_API_KEY=...
+```
 
-1. Push to GitHub
-2. Connect repo to Netlify
-3. Set build command: `npm run build`
-4. Set publish directory: `dist`
-5. Add all environment variables under Site Settings → Environment Variables
-6. Deploy — the `netlify.toml` handles routing and security headers automatically
+Without `netlify dev`, `npm run dev` (plain Vite) still serves the public site fine —
+you just won't have working `/api/*` calls, so the admin panel and content loading will
+fail against a local backend (they'll work against the deployed API if you point
+`config.ts` at it, but that's not the intended local setup).
 
----
+## Deployment
 
-## Admin Panel
+The site deploys to Netlify directly from this repo (`netlify.toml` defines the build:
+`npm run build`, publish `dist`, functions directory `netlify/functions`). Push to the
+connected branch and Netlify handles the build, function bundling (`esbuild`), and
+header/redirect application automatically. The only manual step post-deploy is setting
+the environment variables above in the Netlify dashboard — none of them are ever
+committed to the repo.
 
-The admin panel allows live editing of all site content without touching the code.
+## Author
 
-### Access
-
-1. On the live site, press any key while focused on the navbar — a terminal modal will appear
-2. Type `admin` and press Enter
-3. Enter your admin credentials:
-   - **Identifier:** `void`
-   - **Access Token:** your chosen password (the SHA-256 hash is stored in `VITE_ADMIN_PASSWORD_HASH`)
-
-### Capabilities
-
-| Section | What you can edit |
-|---|---|
-| Home | Badge, titles, rotating roles, social links, resume URL |
-| About | Bio, stats, avatar, quote, current focus |
-| Skills | Add/remove/edit tech skills with Lucide icons |
-| Services | Offering titles, descriptions, icons |
-| Experience | Job roles, companies, descriptions, tech tags, logos |
-| Education | Degrees, institutions, years, status |
-| Projects | Full rich-content project pages with images, code blocks, tags |
-| Certificates | Cert details, thumbnails, descriptions |
-| Blog / Articles | Full article writing with text, headers, code, images, lists |
-| Messages | Inbox for contact form submissions |
-
-### Setting a New Admin Password
-
-1. Go to [SHA-256 generator](https://emn178.github.io/online-tools/sha256.html)
-2. Type your chosen password and copy the hash
-3. Set `VITE_ADMIN_PASSWORD_HASH=<your_hash>` in Netlify environment variables
-4. Redeploy
-
----
-
-## Security
-
-This project follows security best practices:
-
-- **No secrets in source code** — all API keys and credentials use environment variables (`VITE_*` prefix)
-- **Password hashed** — admin password stored as SHA-256 hash, never in plaintext
-- **Netlify security headers** — X-Frame-Options, CSP, HSTS, X-Content-Type-Options, Referrer-Policy
-- **Content Security Policy** — restricts script sources, prevents XSS
-- **`.env` files gitignored** — cannot be accidentally committed
-- **No guestbook** — removed to prevent spam, injection, and reputational risk
-
----
-
-## Customisation
-
-All site content lives in `components/DataContext.tsx` under the `INITIAL_*` constants. Edit these directly for code-level changes, or use the admin panel for live updates.
-
-To update your HTB profile URL, GitHub, LinkedIn, or email — edit `INITIAL_HOME` in `DataContext.tsx` or use the admin panel → Home Section.
-
----
-
-## Licence
-
-MIT — feel free to fork and build your own portfolio. If you do, please remove my personal content and replace it with your own.
-
----
-
-*Built by Ryan Dube | ryxvoid.xyz*
+Ryan Dube — [ryxvoid.xyz](https://ryxvoid.xyz) · [linkedin.com/in/ryxvoid](https://linkedin.com/in/ryxvoid)

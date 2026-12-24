@@ -4,7 +4,7 @@ import { Project } from '../types';
 import { summaryOf } from '../shared/content-rules.mjs';
 import { Article } from './Article';
 import { cardLink } from './cardLink';
-import { highlightsOf } from './content';
+import { dateOf, highlightsOf } from './content';
 import { useData } from './DataContext';
 import { SectionTitle } from './Layout';
 import { BackButton, Lightbox, Overlay } from './Overlay';
@@ -75,7 +75,7 @@ export const Certificates: React.FC<{ onSelect: Open }> = ({ onSelect }) => {
                 {c.thumbnailUrl && <img src={c.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-contain p-3" />}
               </span>
               <span className="block font-display font-bold text-xl tracking-tight text-white mt-5 leading-snug group-hover:text-[#a98bff] transition-colors">{c.title}</span>
-              <span className="block text-gray-400 mt-1.5">{[c.role, c.date].filter(Boolean).join(', ')}</span>
+              <span className="block text-gray-400 mt-1.5">{[c.role, dateOf(c)].filter(Boolean).join(', ')}</span>
             </a>
           ))}
         </div>
@@ -171,7 +171,7 @@ const CertificatePage: React.FC<{ item: Project; onBack: () => void }> = ({ item
         <div className="w-[90%] max-w-4xl mx-auto pt-8 pb-28">
           <BackButton label="Back" onClick={onBack} />
           <h1 className="font-display font-extrabold tracking-[-0.03em] text-white text-balance mt-14 text-[clamp(2.25rem,5vw,4rem)] leading-[1]">{item.title}</h1>
-          <p className="mt-5 text-lg text-gray-400">{[item.role, item.date].filter(Boolean).join(', ')}</p>
+          <p className="mt-5 text-lg text-gray-400">{[item.role, dateOf(item)].filter(Boolean).join(', ')}</p>
           {item.thumbnailUrl && <button type="button" aria-label="Enlarge certificate" onClick={() => setImage(item.thumbnailUrl)} className="block w-full mt-12 rounded-2xl overflow-hidden ring-1 ring-white/10 cursor-zoom-in"><img src={item.thumbnailUrl} alt={`${item.title} certificate`} className="w-full h-auto" /></button>}
           <div className="mt-12 space-y-6"><Blocks blocks={item.contentBlocks} onImage={setImage} /></div>
           {item.techStack?.length > 0 && <p className="mt-10 text-gray-400">Covers {item.techStack.join(', ')}</p>}

@@ -398,7 +398,7 @@ if __name__ == "__main__":
     description: 'Entry-level cybersecurity certification from ISC2 covering foundational security principles, access controls, network security, and incident response.',
     thumbnailUrl: 'https://i.ibb.co/7Nd7tgMr/ISC2-CC.png',
     techStack: ['Security Principles', 'Access Control', 'Incident Response'],
-    date: 'Sep 1, 2025',
+    date: 'Aug 1, 2025',
     keyFeatures: ['ISC2 globally recognised', 'Security principles foundation', 'Covers GRC fundamentals'],
     contentBlocks: [
       { type: 'text', value: 'The ISC2 CC gave me a solid grounding in foundational security concepts — particularly around access control models, the CIA triad, and incident response principles. While my focus is offensive, understanding the defensive and governance landscape makes me a more effective tester who can communicate findings in terms of business risk.' },
@@ -413,7 +413,7 @@ if __name__ == "__main__":
     description: "A 16-week offensive security internship covering web application attacks, ending in an unguided capstone.",
     thumbnailUrl: "https://i.ibb.co/93Vp9LHS/Whats-App-Image-2026-07-08-at-19-59-13.jpg",
     techStack: ["Burp Suite", "TryHackMe", "Kali Linux", "Nmap"],
-    date: "Jul 8, 2026",
+    date: "Jun 1, 2026",
     keyFeatures: ["Enterprise Infrastructure Compromise", "Targeted Exploitation Labs", "Builder-Breaker Remediation"],
     contentBlocks: [{"type": "text", "value": "A 16-week offensive security programme in web application vulnerability assessment and exploitation, taught through TryHackMe environments. It covered core weaknesses from authentication bypass to injection flaws, and ended in an unguided capstone: the full compromise of a simulated enterprise web infrastructure."}],
   },

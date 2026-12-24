@@ -7,6 +7,10 @@ export const ACCENTS = {
 };
 const COLOURS = Object.values(ACCENTS);
 
+// Certificates show the month and year only: "Aug 1, 2025" becomes "Aug 2025".
+export const dateOf = (item: Project) =>
+  item.category === 'certificate' ? (item.date || '').replace(/^([A-Za-z]+) \d{1,2}, (\d{4})$/, '$1 $2') : item.date;
+
 const time = (item: Project) => new Date(item.date || '').getTime() || 0;
 
 export const publishedArticles = (items: Project[]) =>

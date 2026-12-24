@@ -5,7 +5,7 @@ import { endpoint, json, readBody, requireAuth } from './_lib/session.mjs';
 import { updateJSON } from './_lib/blob-json.mjs';
 import { networkOf } from './_lib/security-store.mjs';
 
-const PAGE = /^(home|cv|(project|certificate|blog):[\w-]{1,40})$/;
+const PAGE = /^(home|cv|writing|(project|certificate|blog):[\w-]{1,40})$/;
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python/i;
 const add = (counts, key, limit) => {
   if (counts[key] || Object.keys(counts).length < limit) counts[key] = (counts[key] || 0) + 1;

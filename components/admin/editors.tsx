@@ -100,7 +100,7 @@ export const ServicesEditor: React.FC<EditorProps> = ({ content, update }) => (
 
 export const AchievementsEditor: React.FC<EditorProps> = ({ content, update }) => (
   <ListEditor columns title="Achievements" addLabel="Add achievement" items={content.achievements} onChange={(v) => update('achievements', v)} name={(a) => a.label}
-    note="Proof-of-completion screenshots. There is no machine name field on purpose: HTB allows showing that you completed an active machine, not details about it."
+    note="Shown under Labs & CTFs, grouped by platform: HTB for Hack The Box machines, THM for TryHackMe rooms, CTF for competitions.  There is no machine name field on purpose: HTB allows showing that you completed an active machine, not details about it."
     create={() => ({ id: newId(), imageUrl: '', label: 'Machine Completed', platform: 'HTB' as const, date: new Date().toISOString().slice(0, 10) })}>
     {(a, set) => (
       <div className="space-y-4">
@@ -108,7 +108,7 @@ export const AchievementsEditor: React.FC<EditorProps> = ({ content, update }) =
         <ImageField label="Screenshot" value={a.imageUrl} onChange={(imageUrl) => set({ imageUrl })} />
         <Text label="Label" value={a.label} onChange={(label) => set({ label })} />
         <div className="grid grid-cols-2 gap-3">
-          <Select label="Platform" value={a.platform} options={['HTB', 'THM', 'Other']} onChange={(platform) => set({ platform: platform as typeof a.platform })} />
+          <Select label="Platform" value={a.platform} options={['HTB', 'THM', 'CTF', 'Other']} onChange={(platform) => set({ platform: platform as typeof a.platform })} />
           <Text label="Date" type="date" value={a.date} onChange={(date) => set({ date })} />
         </div>
       </div>

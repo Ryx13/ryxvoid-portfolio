@@ -1,210 +1,157 @@
-
-import React, { useState, useEffect, useRef } from 'react';
-import { Minimize, Maximize, X, ShieldAlert } from 'lucide-react';
-import { TerminalLine } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { Project } from '../types';
 import { useData } from './DataContext';
+import { publishedArticles } from './content';
 
-interface TerminalModalProps {
-  onClose: () => void;
+export interface ShellActions {
+  onOpen: (item: Project) => void;
   onRequestAuth: () => void;
+  onExit?: () => void;
 }
+interface Line { text: string; kind?: 'input' | 'error' | 'dim' | 'title'; run?: () => void }
 
-// Mock File System
-const FILE_SYSTEM: Record<string, string> = {
-  'resume.pdf': '[BINARY DATA] Use the GUI to download the resume.',
-  'contact.txt': 'Email: {email}\nGitHub: github.com/Ryx13\nLinkedIn: linkedin.com/in/ryxvoid',
-  'secrets.txt': 'ACCESS DENIED: Encrypted with AES-256.',
-  'todo.list': '- Update portfolio\n- Learn Rust\n- Hack the planet',
-  'about.md': 'Ryan Dube (@ryxvoid)\nOffensive Security · BSc Computer Science @ Wits\nCerts: eJPT | ICCA | ISC2 CC\nGoal: CPTS → Red Team Operator',
-};
+const HINTS = ['experience', 'projects', 'writing', 'labs', 'cv'];
+const ALIASES = ['articles', 'blog', 'certificates', 'resume'];
+const PROMPT = 'visitor@ryxvoid:~$';
 
-export const TerminalModal: React.FC<TerminalModalProps> = ({ onClose, onRequestAuth }) => {
-  const { home } = useData();
+// A small shell over the site's real content. Used on the first screen and in
+// the pop-up window behind the logo.
+export const Shell: React.FC<ShellActions & { autoFocus?: boolean; className?: string }> = ({ onOpen, onRequestAuth, onExit, autoFocus, className = '' }) => {
+  const { home, about, skills, education, experience, achievements, projects, certificates, items } = useData();
+  const articles = publishedArticles(items);
+  const [lines, setLines] = useState<Line[]>([]);
   const [input, setInput] = useState('');
-  const [history, setHistory] = useState<TerminalLine[]>([]);
-  const [bootSequence, setBootSequence] = useState(true);
-  
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [past, setPast] = useState<string[]>([]);
+  const [at, setAt] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const numbered = useRef<Project[]>([]);
 
-  // Boot Sequence Effect
-  useEffect(() => {
-    const bootLines = [
-      'Initializing kernel...',
-      'Loading modules... [OK]',
-      'Mounting file system... [OK]',
-      'Establishing secure connection... [OK]',
-      'Bypassing firewall... [SUCCESS]',
-      'Welcome to RYX-OS v2.0 (Red Team Edition)',
-      'Type "help" for available commands.'
-    ];
-
-    let delay = 0;
-    bootLines.forEach((line, index) => {
-        delay += Math.random() * 300 + 100;
-        setTimeout(() => {
-            setHistory(prev => [...prev, { type: 'output', content: line }]);
-            if (index === bootLines.length - 1) {
-                setBootSequence(false);
-            }
-        }, delay);
-    });
-  }, []);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    if (!bootSequence) {
-        inputRef.current?.focus();
-    }
-  }, [history, bootSequence]);
-
-  const handleCommand = (cmd: string) => {
-    const rawCmd = cmd.trim();
-    const args = rawCmd.split(' ');
-    const command = args[0].toLowerCase();
-    
-    const newHistory = [...history, { type: 'input', content: `root@kali:~$ ${rawCmd}` } as TerminalLine];
-
-    switch (command) {
-      case 'help':
-        // Hiding 'su' and 'admin' from this list
-        newHistory.push({ type: 'output', content: 'Available commands:' });
-        newHistory.push({ type: 'output', content: '  ls        List directory contents' });
-        newHistory.push({ type: 'output', content: '  cat [file] Display file contents' });
-        newHistory.push({ type: 'output', content: '  whoami    Print effective userid' });
-        newHistory.push({ type: 'output', content: '  date      Print system date and time' });
-        newHistory.push({ type: 'output', content: '  uname     Print system information' });
-        newHistory.push({ type: 'output', content: '  clear     Clear the terminal screen' });
-        newHistory.push({ type: 'output', content: '  exit      Close the terminal session' });
-        break;
-      
-      case 'ls':
-        const files = Object.keys(FILE_SYSTEM).join('  ');
-        newHistory.push({ type: 'output', content: files });
-        break;
-
-      case 'cat':
-        if (args[1]) {
-            if (FILE_SYSTEM[args[1]]) {
-                newHistory.push({ type: 'output', content: FILE_SYSTEM[args[1]].replace('{email}', home.emailAddress || '') });
-            } else {
-                newHistory.push({ type: 'error', content: `cat: ${args[1]}: No such file or directory` });
-            }
-        } else {
-            newHistory.push({ type: 'error', content: 'usage: cat [file]' });
-        }
-        break;
-
-      case 'whoami':
-        newHistory.push({ type: 'output', content: 'root' });
-        break;
-
-      case 'date':
-        newHistory.push({ type: 'output', content: new Date().toString() });
-        break;
-      
-      case 'uname':
-        newHistory.push({ type: 'output', content: 'Linux ryx-server 5.10.0-kali7-amd64 #1 SMP Debian 5.10.28-1kali1 x86_64 GNU/Linux' });
-        break;
-
-      case 'clear':
-        setHistory([]);
-        setInput('');
-        return;
-        
-      case 'sudo':
-        newHistory.push({ type: 'output', content: 'user is not in the sudoers file. This incident will be reported.' });
-        break;
-
-      // Hidden Commands (Easter Eggs)
-      case 'su':
-      case 'admin':
-      case 'login':
-        newHistory.push({ type: 'success', content: 'INITIATING HANDSHAKE...' });
-        newHistory.push({ type: 'success', content: 'ACCESS GRANTED. REDIRECTING...' });
-        setHistory(newHistory);
-        setInput('');
-        setTimeout(() => {
-            onRequestAuth();
-        }, 1000);
-        return;
-
-      case 'matrix':
-        newHistory.push({ type: 'output', content: 'Follow the white rabbit...' });
-        break;
-
-      case 'exit':
-        onClose();
-        return;
-
-      case '':
-        break;
-
-      default:
-        newHistory.push({ type: 'error', content: `bash: ${command}: command not found` });
-    }
-
-    setHistory(newHistory);
-    setInput('');
+  const listing = (title: string, list: Project[]): Line[] => {
+    numbered.current = list;
+    if (!list.length) return [{ text: 'Nothing here yet.', kind: 'dim' }];
+    return [{ text: title, kind: 'title' }, ...list.map((p, i) => ({ text: `${i + 1}  ${p.title}`, run: () => onOpen(p) })), { text: 'Click one, or type "open 1".', kind: 'dim' as const }];
   };
 
+  const commands: Record<string, { help?: string; run: (args: string[]) => Line[] }> = {
+    whoami: { help: 'who I am', run: () => [{ text: about.title || home.titleLine1, kind: 'title' }, { text: home.role }, { text: home.description }, ...(home.badge ? [{ text: home.badge }] : [])] },
+    experience: { help: 'where I have worked', run: () => experience.flatMap((e) => [{ text: `${e.role}, ${e.company}`, kind: 'title' as const }, { text: e.year, kind: 'dim' as const }]) },
+    projects: { help: 'things I built', run: () => listing('Projects', projects) },
+    writing: { help: 'articles and write-ups', run: () => listing('Writing', articles) },
+    certs: { help: 'certificates', run: () => listing('Certificates', certificates) },
+    skills: { help: 'tools I use', run: () => [{ text: skills.map((s) => s.name).join('  ') }] },
+    labs: {
+      help: 'HTB, THM and CTFs',
+      run: () => {
+        const count = (p: string) => achievements.filter((a) => a.platform === p).length;
+        const rows = [['Hack The Box machines', count('HTB')], ['TryHackMe rooms', count('THM')], ['CTF events', count('CTF')]].filter(([, n]) => n);
+        return rows.length ? rows.map(([name, n]) => ({ text: `${n}  ${name}` })) : [{ text: 'Nothing here yet.', kind: 'dim' }];
+      },
+    },
+    education: { run: () => education.map((e) => ({ text: `${e.year}  ${e.title}, ${e.institution}` })) },
+    cv: {
+      help: 'download my CV',
+      run: () => {
+        if (!home.resumeUrl || home.resumeUrl === '#') return [{ text: 'The CV is not available right now.', kind: 'error' }];
+        const link = Object.assign(document.createElement('a'), { href: home.resumeUrl, download: '' });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        return [{ text: 'Downloading the CV.' }];
+      },
+    },
+    contact: {
+      help: 'how to reach me',
+      run: () => [
+        ...(home.emailAddress ? [{ text: home.emailAddress, run: () => { window.location.href = `mailto:${home.emailAddress}`; } }] : []),
+        ...[home.githubUrl, home.linkedinUrl].filter(Boolean).map((url) => ({ text: String(url).replace(/^https?:\/\//, ''), run: () => { window.open(url, '_blank', 'noopener'); } })),
+      ],
+    },
+    open: {
+      run: ([n]) => {
+        const item = numbered.current[Number(n) - 1];
+        if (!item) return [{ text: 'Run "projects", "writing" or "certs" first, then "open 1".', kind: 'error' }];
+        onOpen(item);
+        return [{ text: `Opening ${item.title}` }];
+      },
+    },
+    help: { run: () => [...Object.entries(commands).filter(([name, c]) => c.help && !ALIASES.includes(name)).map(([name, c]) => ({ text: `${name.padEnd(12)}${c.help}`, run: () => execute(name) })), { text: `${'clear'.padEnd(12)}empty the screen`, run: () => execute('clear') }] },
+    ls: { run: () => [{ text: 'experience  projects  writing  certs  labs  cv' }] },
+    date: { run: () => [{ text: new Date().toString() }] },
+    sudo: { run: () => [{ text: 'visitor is not in the sudoers file. This incident will be reported.', kind: 'error' }] },
+    admin: { run: () => { setTimeout(onRequestAuth, 400); return [{ text: 'Opening login', kind: 'dim' }]; } },
+  };
+  Object.assign(commands, { articles: commands.writing, blog: commands.writing, certificates: commands.certs, resume: commands.cv, login: commands.admin, su: commands.admin });
+
+  const execute = (text: string) => {
+    const [name = '', ...args] = text.trim().split(/\s+/);
+    setInput('');
+    if (!name) return;
+    setPast((p) => { setAt(p.length + 1); return [...p, text]; });
+    const key = name.toLowerCase();
+    if (key === 'clear') return setLines([]);
+    if (key === 'exit' && onExit) return onExit();
+    const command = Object.hasOwn(commands, key) ? commands[key] : undefined;
+    const output: Line[] = command ? command.run(args) : [{ text: `${name}: command not found. Type "help" to see what works.`, kind: 'error' }];
+    setLines((l) => [...l.slice(-150), { text, kind: 'input' }, ...output]);
+  };
+
+  useEffect(() => {
+    setLines([{ text: 'help', kind: 'input' }, ...commands.help.run([])]);
+    if (autoFocus) field.current?.focus();
+    // The greeting is shown once; later content changes don't replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [lines]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') execute(input);
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = Math.min(past.length, Math.max(0, at + (e.key === 'ArrowUp' ? -1 : 1)));
+      setAt(next);
+      setInput(past[next] || '');
+    }
+    if (e.key === 'Tab' && input) {
+      const match = Object.keys(commands).find((c) => commands[c].help && c.startsWith(input.toLowerCase()));
+      if (match && match !== input) { e.preventDefault(); setInput(match); }
+    }
+  };
+  const look = { input: 'text-white', error: 'text-[#ff8f70]', dim: 'text-gray-500', title: 'text-[#a98bff] font-semibold' };
+
   return (
-    <div className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4 font-mono">
-      <div className="w-full max-w-4xl bg-[#0c0c0c] rounded-lg shadow-[0_0_50px_rgba(220,38,38,0.2)] border border-red-900/30 overflow-hidden flex flex-col h-[600px] relative">
-        
-        {/* CRT Scanline Effect */}
-        <div className="absolute inset-0 pointer-events-none z-10 opacity-5" 
-             style={{ background: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06))', backgroundSize: '100% 2px, 3px 100%' }}>
-        </div>
-
-        {/* Terminal Header */}
-        <div className="bg-[#1a0505] px-4 py-2 flex justify-between items-center border-b border-red-900/30 select-none">
-          <div className="flex gap-2 items-center">
-             <ShieldAlert size={14} className="text-red-500 animate-pulse" />
-             <span className="text-red-500 text-xs font-bold tracking-widest uppercase">Root Terminal Access // Kali Linux</span>
+    <div className={`flex flex-col min-h-0 text-left font-mono text-sm leading-relaxed ${className}`}>
+      <div ref={box} role="log" aria-label="Terminal output" onClick={() => !window.getSelection()?.toString() && field.current?.focus({ preventScroll: true })} className="flex-1 min-h-0 overflow-y-auto p-5 cursor-text">
+        {lines.map((line, i) => (
+          <div key={i} className={`whitespace-pre-wrap break-words ${line.kind === 'input' && i > 0 ? 'mt-3' : ''} ${line.kind ? look[line.kind] : 'text-gray-300'}`}>
+            {line.kind === 'input' && <span className="text-[#5fe3a1]">{PROMPT} </span>}
+            {line.run ? <button type="button" onClick={line.run} className="text-left whitespace-pre-wrap hover:text-white hover:underline underline-offset-4 focus:outline-none focus-visible:underline focus-visible:text-white">{line.text}</button> : line.text}
           </div>
-          <div className="flex gap-3">
-             <div className="cursor-pointer hover:text-red-400 text-red-900 transition-colors"><Minimize size={14} /></div>
-             <div className="cursor-pointer hover:text-red-400 text-red-900 transition-colors"><Maximize size={14} /></div>
-             <div className="cursor-pointer hover:text-red-500 text-red-900 transition-colors" onClick={onClose}><X size={14} /></div>
-          </div>
-        </div>
+        ))}
+        <label className="flex gap-2 mt-3 text-[#5fe3a1]">
+          <span className="shrink-0">{PROMPT}</span>
+          <input ref={field} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown} aria-label="Type a command" autoComplete="off" autoCapitalize="none" spellCheck={false} className="flex-1 min-w-0 bg-transparent text-white outline-none caret-[#a98bff]" />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2 p-4 pt-0 font-sans">
+        {HINTS.map((h) => <button key={h} type="button" onClick={() => execute(h)} className="rounded-md px-3 py-1.5 bg-white/10 text-gray-200 hover:bg-midnight hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white">{h}</button>)}
+      </div>
+    </div>
+  );
+};
 
-        {/* Terminal Body */}
-        <div className="flex-1 p-4 overflow-y-auto text-red-500/90 text-sm selection:bg-red-900/50 selection:text-white" onClick={() => !bootSequence && inputRef.current?.focus()}>
-          {history.map((line, idx) => (
-            <div key={idx} className={`mb-1 break-words ${
-              line.type === 'error' ? 'text-red-400 font-bold' : 
-              line.type === 'input' ? 'text-white/90' : 
-              line.type === 'success' ? 'text-green-500 font-bold' : 'text-red-500'
-            }`}>
-              {line.content}
-            </div>
-          ))}
-
-          {!bootSequence && (
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-red-600 font-bold">root@kali</span>
-              <span className="text-white">:</span>
-              <span className="text-blue-500 font-bold">~</span>
-              <span className="text-white">$</span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCommand(input);
-                }}
-                className="bg-transparent border-none outline-none text-white flex-1 font-mono caret-red-500"
-                autoComplete="off"
-                spellCheck="false"
-                autoFocus
-              />
-            </div>
-          )}
-          <div ref={bottomRef} />
-        </div>
+export const TerminalModal: React.FC<ShellActions & { onClose: () => void }> = ({ onClose, ...actions }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[90] bg-black/85 flex items-center justify-center p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Terminal" onClick={(e) => e.stopPropagation()} className="w-full max-w-4xl h-[min(600px,85vh)] flex flex-col bg-[#0e0c14] rounded-xl ring-1 ring-white/15 overflow-hidden">
+        <div className="flex items-center justify-between pl-5 pr-2 py-2 border-b border-white/10 text-sm text-gray-400"><span>Terminal</span><button type="button" aria-label="Close terminal" onClick={onClose} className="p-2 rounded-md hover:bg-white/10 hover:text-white"><X size={18} /></button></div>
+        <Shell {...actions} onExit={onClose} autoFocus className="flex-1" />
       </div>
     </div>
   );

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, Link2, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Eye, GripVertical, Link2, Plus, Search, Trash2 } from 'lucide-react';
 import { ContentBlock, Project, SiteContent } from '../../types';
 import { itemPath } from '../../shared/item-path.mjs';
 import { ProjectDetailView } from '../Showcase';
+import { ACCENTS } from '../content';
 import { isDraft, problemsIn } from './attention';
 import { Button, Empty, IconButton, ImageField, LongText, PageTitle, Tags, Text, field, newId } from './ui';
+import { useDrag } from './useDrag';
 
 const WORDS = {
   project: { title: 'Projects', one: 'project' },
@@ -13,8 +15,12 @@ const WORDS = {
 };
 const BLOCKS: { type: ContentBlock['type']; label: string }[] = [
   { type: 'text', label: 'Text' }, { type: 'header', label: 'Heading' }, { type: 'list', label: 'List' },
-  { type: 'code', label: 'Code' }, { type: 'image', label: 'Image' },
+  { type: 'code', label: 'Code' }, { type: 'image', label: 'Image' }, { type: 'quote', label: 'Quote' },
+  { type: 'note', label: 'Note' }, { type: 'replay', label: 'Terminal replay' },
 ];
+const HIGHLIGHTS = [
+  { key: 'problem', label: 'The problem' }, { key: 'built', label: 'What I built' }, { key: 'result', label: 'The result' },
+] as const;
 const showDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 // Local date parts, so the day never shifts with the time zone.
 const inputDate = (text?: string) => {
@@ -22,6 +28,12 @@ const inputDate = (text?: string) => {
   if (Number.isNaN(d.getTime())) return '';
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 };
+
+export const newItem = (category: Project['category'], content: SiteContent): Project => ({
+  id: newId(), number: String(content.items.filter((i) => i.category === category).length + 1).padStart(2, '0'), title: '',
+  role: content.about.title || '', category, description: '', thumbnailUrl: '', techStack: [], keyFeatures: [],
+  contentBlocks: [{ type: 'text', value: '' }], date: showDate(new Date()), status: 'draft',
+});
 
 export const StatusTag: React.FC<{ item: Project }> = ({ item }) => (
   <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${isDraft(item) ? 'text-warn' : 'text-ok'}`}>
@@ -47,14 +59,15 @@ export const ItemsEditor: React.FC<{
   const item = mine.find((i) => i.id === openId);
 
   const create = () => {
-    const fresh: Project = {
-      id: newId(), number: String(mine.length + 1).padStart(2, '0'), title: '', role: content.about.title || '', category,
-      description: '', thumbnailUrl: '', techStack: [], keyFeatures: [], contentBlocks: [{ type: 'text', value: '' }],
-      date: showDate(new Date()), readTime: category === 'blog' ? '5 min read' : undefined, status: 'draft',
-    };
+    const fresh = newItem(category, content);
     update('items', [...content.items, fresh]);
     setOpenId(fresh.id);
   };
+  const setOrder = (order: Project[]) => {
+    const queue = [...order];
+    update('items', content.items.map((i) => (i.category === category ? queue.shift()! : i)));
+  };
+  const drag = useDrag(mine, setOrder);
 
   if (item) {
     const set = (change: Partial<Project>) => update('items', content.items.map((i) => (i.id === item.id ? { ...i, ...change } : i)));
@@ -113,7 +126,24 @@ export const ItemsEditor: React.FC<{
             {category !== 'blog' && <Tags label="Key features" tags={item.keyFeatures} onChange={(keyFeatures) => set({ keyFeatures })} />}
             {category === 'project' && <Text label="Live site" value={item.link} onChange={(link) => set({ link })} placeholder="https://" />}
             {category === 'project' && <Text label="Source code" value={item.githubLink} onChange={(githubLink) => set({ githubLink })} placeholder="https://" />}
-            {category === 'blog' && <Text label="Reading time" value={item.readTime} onChange={(readTime) => set({ readTime })} />}
+            {category === 'blog' && (
+              <fieldset>
+                <legend className="text-sm font-medium text-ink-muted mb-2">Article colour</legend>
+                <div className="flex flex-wrap gap-2">
+                  {['', ...Object.keys(ACCENTS)].map((name) => (
+                    <button key={name} type="button" aria-pressed={(item.accent || '') === name} onClick={() => set({ accent: name })} style={name ? { background: ACCENTS[name as keyof typeof ACCENTS] } : undefined}
+                      className={`h-10 px-3 rounded-md text-sm font-semibold ${name ? 'text-black' : 'border border-ink-line'} ${(item.accent || '') === name ? 'ring-2 ring-white ring-offset-2 ring-offset-ink' : ''}`}>{name || 'Automatic'}</button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {category === 'project' && (
+              <fieldset className="space-y-4 border border-ink-line rounded-lg p-4">
+                <legend className="px-1 text-sm font-semibold">At a glance</legend>
+                <p className="text-xs text-ink-muted">One or two sentences each. Left empty, they are taken from your content below.</p>
+                {HIGHLIGHTS.map(({ key, label }) => <LongText key={key} label={label} rows={2} value={item.highlights?.[key]} onChange={(v) => set({ highlights: { ...item.highlights, [key]: v } })} />)}
+              </fieldset>
+            )}
           </div>
 
           <div>
@@ -128,9 +158,16 @@ export const ItemsEditor: React.FC<{
                       <IconButton label={`Move ${label} down`} disabled={i === blocks.length - 1} onClick={() => moveBlock(i, 1)}><ArrowDown size={14} /></IconButton>
                       <IconButton label={`Remove ${label}`} className="hover:text-bad" onClick={() => set({ contentBlocks: blocks.filter((_, x) => x !== i) })}><Trash2 size={14} /></IconButton>
                     </div>
-                    {block.type === 'text' && <LongText label={label} value={block.value} onChange={(value) => setBlock(i, { value })} rows={Math.min(14, Math.max(4, Math.ceil(block.value.length / 75)))} hint={i === 0 ? 'Use **two stars** for bold.' : undefined} />}
+                    {block.type === 'text' && <LongText label={label} value={block.value} onChange={(value) => setBlock(i, { value })} rows={Math.min(14, Math.max(4, Math.ceil(block.value.length / 75)))} hint={i === 0 ? '**bold**, `code`, [link text](https://address)' : undefined} />}
                     {block.type === 'header' && <Text label={label} value={block.value} onChange={(value) => setBlock(i, { value })} />}
                     {block.type === 'list' && <LongText label={label} value={block.items.join('\n')} onChange={(v) => setBlock(i, { items: v.split('\n') })} hint="One item per line." />}
+                    {(block.type === 'quote' || block.type === 'replay') && (
+                      <div className="space-y-3">
+                        <LongText label={label} mono={block.type === 'replay'} rows={block.type === 'replay' ? 10 : 2} value={block.value} onChange={(value) => setBlock(i, { value })} hint={block.type === 'replay' ? 'Paste real terminal output. Lines starting with "$ " are typed out. Remove passwords, keys and client details first.' : 'A short line to stand out.'} />
+                        <Text label={block.type === 'quote' ? 'Who said it' : 'Caption'} value={block.caption} onChange={(caption) => setBlock(i, { caption })} />
+                      </div>
+                    )}
+                    {block.type === 'note' && <LongText label={label} rows={3} value={block.value} onChange={(value) => setBlock(i, { value })} hint="Shown in a coloured box. Good for tips and warnings." />}
                     {block.type === 'code' && (
                       <div className="space-y-3">
                         <LongText mono label={label} value={block.value} onChange={(value) => setBlock(i, { value })} rows={8} />
@@ -161,12 +198,16 @@ export const ItemsEditor: React.FC<{
 
   const shown = mine.filter((i) => `${i.title} ${i.techStack?.join(' ')}`.toLowerCase().includes(query.toLowerCase()));
   const moveItem = (from: Project, by: number) => {
-    const to = mine[mine.indexOf(from) + by];
-    update('items', content.items.map((i) => (i === from ? to : i === to ? from : i)));
+    const at = mine.indexOf(from);
+    const order = [...mine];
+    [order[at], order[at + by]] = [order[at + by], order[at]];
+    setOrder(order);
   };
+  // Articles are shown newest first, so only projects and certificates have an order.
+  const ordered = category !== 'blog' && !query;
   return (
     <>
-      <PageTitle title={words.title} note={`Shown on the site in this order. A new ${words.one} stays a draft until you publish it.`}>
+      <PageTitle title={words.title} note={`${category === 'blog' ? 'Shown newest first, by date.' : 'Drag to change the order on the site.'} A new ${words.one} stays a draft until you publish it.`}>
         <Button look="primary" onClick={create}><Plus size={16} /> New {words.one}</Button>
       </PageTitle>
       {mine.length > 3 && (
@@ -177,8 +218,9 @@ export const ItemsEditor: React.FC<{
       )}
       {!shown.length && <Empty>{mine.length ? 'Nothing matches that search.' : `No ${words.title.toLowerCase()} yet.`}</Empty>}
       <ul className="divide-y divide-ink-line border-y border-ink-line">
-        {shown.map((i) => (
-          <li key={i.id} className="flex items-center gap-3 py-3">
+        {shown.map((i, n) => (
+          <li key={i.id} {...(ordered ? drag.row(n) : {})} className={`flex items-center gap-3 py-3 ${drag.look(n)}`}>
+            {ordered && <span {...drag.handle(n)} title="Drag to reorder" className="shrink-0 p-1 cursor-grab active:cursor-grabbing text-ink-muted hover:text-ink-text"><GripVertical size={18} /></span>}
             <button type="button" onClick={() => setOpenId(i.id)} className="flex flex-1 min-w-0 items-center gap-4 text-left rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight group">
               {i.thumbnailUrl ? <img src={i.thumbnailUrl} alt="" loading="lazy" className="w-20 h-14 shrink-0 object-cover rounded" /> : <span className="w-20 h-14 shrink-0 rounded bg-ink-raised" />}
               <span className="min-w-0">
@@ -186,7 +228,7 @@ export const ItemsEditor: React.FC<{
                 <span className="flex flex-wrap gap-x-4 mt-1 text-xs text-ink-muted"><StatusTag item={i} /> {i.date}{problemsIn(i).length > 0 && <span className="text-warn">{problemsIn(i).join(', ')}</span>}</span>
               </span>
             </button>
-            {!query && <div className="shrink-0">
+            {ordered && <div className="shrink-0">
               <IconButton label={`Move ${i.title} up`} disabled={mine[0] === i} onClick={() => moveItem(i, -1)}><ArrowUp size={15} /></IconButton>
               <IconButton label={`Move ${i.title} down`} disabled={mine[mine.length - 1] === i} onClick={() => moveItem(i, 1)}><ArrowDown size={15} /></IconButton>
             </div>}

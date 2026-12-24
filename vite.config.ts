@@ -26,5 +26,7 @@ export default defineConfig({
     },
     // Warn if chunks exceed 800kb
     chunkSizeWarningLimit: 800,
+    // Keep fonts as files: the security policy doesn't allow them inline
+    assetsInlineLimit: 0,
   },
 });

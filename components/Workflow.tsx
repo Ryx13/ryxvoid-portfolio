@@ -1,6 +1,6 @@
 
 import React, { useRef, useEffect } from 'react';
-import { CipherTitle } from './Layout';
+import { SectionTitle } from './Layout';
 import SpotlightCard from './SpotlightCard';
 import { gsap } from 'gsap';
 import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
@@ -88,7 +88,7 @@ export const Workflow: React.FC = () => {
     <div className="min-h-screen flex flex-col justify-center relative py-32">
       <div className="w-[90%] max-w-[1440px] mx-auto">
         <div className="mb-12 reveal-text flex flex-col items-center text-center">
-            <CipherTitle text="Operational Workflow" className="text-5xl md:text-7xl font-black mb-12 w-fit text-white tracking-tighter" />
+            <SectionTitle title="Operational Workflow" />
         </div>
         
         <div className="reveal-card">

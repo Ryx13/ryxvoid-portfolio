@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react';
 import { api } from './api';
+import { useDrag } from './useDrag';
 
 const focus = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight';
 export const field = `w-full bg-ink border border-ink-line rounded-md px-3 py-2.5 text-ink-text text-sm placeholder:text-ink-muted/60 [color-scheme:dark] ${focus}`;
@@ -163,6 +164,7 @@ export function ListEditor<T extends { id: string }>({ title, note, addLabel, it
   children: (item: T, set: (change: Partial<T>) => void) => React.ReactNode;
   columns?: boolean;
 }) {
+  const drag = useDrag(items, onChange);
   const move = (i: number, by: number) => {
     const next = [...items];
     [next[i], next[i + by]] = [next[i + by], next[i]];
@@ -176,9 +178,10 @@ export function ListEditor<T extends { id: string }>({ title, note, addLabel, it
       {!items.length && <Empty>Nothing here yet. Use “{addLabel}” to start.</Empty>}
       <ul className={columns ? 'grid gap-4 md:grid-cols-2 2xl:grid-cols-3' : 'space-y-4'}>
         {items.map((item, i) => (
-          <li key={item.id} className="border border-ink-line rounded-lg p-4 pt-2">
+          <li key={item.id} {...drag.row(i)} className={`border border-ink-line rounded-lg p-4 pt-2 ${drag.look(i)}`}>
             <div className="flex items-center justify-between mb-2">
-              <p className="font-semibold text-sm truncate">{name(item) || 'Untitled'}</p>
+              <span {...drag.handle(i)} title="Drag to reorder" className="shrink-0 -ml-1 mr-2 p-1 cursor-grab active:cursor-grabbing text-ink-muted hover:text-ink-text"><GripVertical size={16} /></span>
+              <p className="flex-1 font-semibold text-sm truncate">{name(item) || 'Untitled'}</p>
               <div className="flex shrink-0 -mr-2">
                 <IconButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={15} /></IconButton>
                 <IconButton label="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown size={15} /></IconButton>

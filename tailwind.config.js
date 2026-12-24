@@ -20,8 +20,10 @@ export default {
         bad: '#f0706a',
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-        mono: ['Fira Code', 'monospace'],
+        sans: ['Inter Variable', 'Inter', 'sans-serif'],
+        mono: ['Fira Code Variable', 'Fira Code', 'monospace'],
+        display: ['Bricolage Grotesque Variable', 'Inter Variable', 'sans-serif'], // headlines
+        serif: ['Newsreader Variable', 'Georgia', 'serif'], // reading articles
       },
       animation: {
         'slide-up': 'slideUp 0.8s ease-out forwards',

@@ -5,7 +5,7 @@ import { AdminLogin } from '../AdminLogin';
 import { sectionOf } from './attention';
 import { api, download } from './api';
 import { AboutEditor, AchievementsEditor, EducationEditor, EditorProps, ExperienceEditor, HomeEditor, ServicesEditor, SkillsEditor } from './editors';
-import { ItemsEditor } from './ItemsEditor';
+import { ItemsEditor, newItem } from './ItemsEditor';
 import { Button, IconButton, field } from './ui';
 import { useContentEditor } from './useContentEditor';
 import { Backups, Messages, Overview, Security, SecurityData, StatsData, Visitors, useLoad } from './views';
@@ -115,6 +115,13 @@ export default function AdminApp({ onExit }: { onExit: () => void }) {
     security.load(); stats.load(); inbox.load();
   };
 
+  const newArticle = () => {
+    if (!work) return;
+    const article = newItem('blog', work);
+    editor.update('items', [...work.items, article]);
+    go('blog', article.id);
+  };
+
   const Editor = EDITORS[section];
   const body = !work || !saved ? (
     <div className="max-w-md py-20" role="status">
@@ -122,7 +129,7 @@ export default function AdminApp({ onExit }: { onExit: () => void }) {
       <p className="text-ink-muted mt-2">{editor.loadError ? `${editor.loadError}. Editing stays locked, so nothing can be overwritten.` : 'Editing opens once your live content is here.'}</p>
       {editor.loadError && <Button look="primary" className="mt-6" onClick={editor.load}>Try again</Button>}
     </div>
-  ) : section === 'overview' ? <Overview content={saved} security={security.data} stats={stats.data} messages={inbox.data?.messages || null} go={go} />
+  ) : section === 'overview' ? <Overview content={saved} security={security.data} stats={stats.data} messages={inbox.data?.messages || null} go={go} onNewArticle={newArticle} />
     : section === 'visitors' ? <Visitors stats={stats.data} error={stats.error} reload={stats.load} content={saved} />
     : section === 'messages' ? <Messages messages={inbox.data?.messages || null} incomplete={Boolean(inbox.data?.incomplete)} error={inbox.error} reload={inbox.load} notify={notify} />
     : section === 'security' ? <Security data={security.data} error={security.error} reload={security.load} notify={notify} />

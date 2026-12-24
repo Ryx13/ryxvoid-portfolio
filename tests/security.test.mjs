@@ -8,6 +8,7 @@ import { networkOf } from '../netlify/functions/_lib/security-store.mjs';
 import { isSafeUrl } from '../netlify/functions/_lib/validate.mjs';
 import { SECURITY_HEADERS } from '../netlify/functions/_lib/headers.mjs';
 import { withMeta } from '../netlify/functions/share-page.mjs';
+import { firstSentences, isUnfinished, summaryOf } from '../shared/content-rules.mjs';
 import { findByPath, itemPath } from '../shared/item-path.mjs';
 
 const SITE = 'https://ryxvoid.xyz';
@@ -271,6 +272,16 @@ test('share pages escape content', () => {
   assert.ok(!html.includes('<script>alert(1)'));
   assert.match(html, /og:title" content="&quot;&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt; \$&amp; \$1 \| Ryan Dube"/);
   assert.match(html, /og:image" content="https:\/\/x\.co\/a\.png"/);
+});
+test('placeholder text never reaches cards, previews or the sitemap', async () => {
+  const text = { type: 'text', value: 'A **real** opening line. And a second one.' };
+  assert.equal(summaryOf({ description: 'A compelling summary for your new article, inviting readers to delve deeper into the insights within.', contentBlocks: [text] }), 'A real opening line. And a second one.');
+  assert.equal(summaryOf({ description: 'Written by me', contentBlocks: [text] }), 'Written by me');
+  assert.ok(isUnfinished({ title: 'New blog' }) && isUnfinished({ title: ' ' }) && !isUnfinished({ title: 'New blog platform' }));
+  assert.ok(firstSentences('One sentence that is long enough to keep on its own here. ' + 'word '.repeat(80)).endsWith('here.'));
+  outside.record.items.push({ id: '5', category: 'blog', title: 'New blog' });
+  const xml = await (await (await import('../netlify/functions/sitemap.mjs')).default(new Request(`${SITE}/sitemap.xml`))).text();
+  assert.ok(xml.includes('/writing') && !xml.includes('new-blog'));
 });
 test('links to items keep working after a title change', () => {
   const items = sampleContent().items;

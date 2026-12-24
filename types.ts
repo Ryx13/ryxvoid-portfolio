@@ -6,7 +6,10 @@ export type ContentBlock =
   | { type: 'header'; value: string } // New: For Sub-headers (H2/H3)
   | { type: 'code'; value: string; language?: string } // New: For Code Snippets
   | { type: 'image'; value: string; caption?: string }
-  | { type: 'list'; items: string[] }; // New: For Bullet Lists
+  | { type: 'list'; items: string[] } // New: For Bullet Lists
+  | { type: 'quote'; value: string; caption?: string }
+  | { type: 'note'; value: string }
+  | { type: 'replay'; value: string; caption?: string }; // Terminal session, played back
 
 export interface Project {
   id: string;
@@ -22,7 +25,9 @@ export interface Project {
   githubLink?: string;
   date?: string;
   keyFeatures?: string[];
-  // Add readTime for blog category
+  highlights?: { problem?: string; built?: string; result?: string };
+  accent?: string; // name of an article colour, see ACCENTS in components/content.ts
+  // Older articles have this; the time is now worked out from the text
   readTime?: string;
   // Drafts are only visible in the admin panel. Missing means published.
   status?: 'draft' | 'published';
@@ -102,7 +107,7 @@ export interface Achievement {
   id: string;
   imageUrl: string;
   label: string;
-  platform: 'HTB' | 'THM' | 'Other';
+  platform: 'HTB' | 'THM' | 'CTF' | 'Other';
   date?: string;
 }
 
@@ -128,10 +133,10 @@ export interface SiteContent {
 }
 
 export const NAV_ITEMS = [
-  { id: 'home', label: 'Home' },
   { id: 'about', label: 'About' },
-  { id: 'capabilities', label: 'Capabilities' },
-  { id: 'workflow', label: 'Workflow' },
-  { id: 'showcase', label: 'Showcase' },
+  { id: 'experience', label: 'Experience' },
+  { id: 'showcase', label: 'Projects' },
+  { id: 'writing', label: 'Writing' },
+  { id: 'achievements', label: 'Labs' },
   { id: 'contact', label: 'Contact' },
 ];

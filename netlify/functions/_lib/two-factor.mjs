@@ -3,9 +3,17 @@
 //   ADMIN_TOTP_SECRET          the authenticator app secret
 //   ADMIN_BACKUP_CODE_HASHES   comma-separated hashes of one-time backup codes
 import { readJSON, updateJSON } from './blob-json.mjs';
-import { matchCode, hashBackupCode } from './totp.mjs';
+import { base32Decode, matchCode, hashBackupCode } from './totp.mjs';
 
 export const twoFactorEnabled = () => Boolean(process.env.ADMIN_TOTP_SECRET);
+
+export function twoFactorSecretValid() {
+  try {
+    return base32Decode(process.env.ADMIN_TOTP_SECRET).length >= 10;
+  } catch {
+    return false;
+  }
+}
 
 const backupHashes = () =>
   (process.env.ADMIN_BACKUP_CODE_HASHES || '').split(',').map((h) => h.trim()).filter(Boolean);

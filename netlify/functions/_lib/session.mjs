@@ -16,9 +16,11 @@ export function secretIsStrong() {
   return (process.env.SESSION_SECRET || '').length >= 32;
 }
 
+export const canSign = () => (process.env.SESSION_SECRET || '').length >= 16;
+
 function sign(purpose, payload) {
   const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 16) throw new Error('SESSION_SECRET is not configured');
+  if (!canSign()) throw new Error('SESSION_SECRET is not configured');
   return crypto.createHmac('sha256', secret).update(`${purpose}.${payload}`).digest('base64url');
 }
 

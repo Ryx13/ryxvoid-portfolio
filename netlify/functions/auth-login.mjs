@@ -1,13 +1,19 @@
 import crypto from 'node:crypto';
 import { hashPassword, verifyPassword } from './_lib/password.mjs';
-import { endpoint, json, readBody, startSession, isKnownDevice } from './_lib/session.mjs';
+import { endpoint, json, readBody, startSession, isKnownDevice, canSign } from './_lib/session.mjs';
 import { countLoginAttempt, clearLoginAttempts, logEvent, maskIp } from './_lib/security-store.mjs';
-import { twoFactorEnabled, verifySecondFactor } from './_lib/two-factor.mjs';
+import { twoFactorEnabled, twoFactorSecretValid, verifySecondFactor } from './_lib/two-factor.mjs';
 import { sendAlert } from './_lib/email.mjs';
 
 const digest = (s) => crypto.createHash('sha256').update(s).digest();
 // Checked when no password is configured, so a wrong user name takes just as long.
 const DUMMY_HASH = hashPassword(crypto.randomUUID());
+
+function settingsProblem() {
+  if (!canSign()) return 'SESSION_SECRET is missing or too short.';
+  if (twoFactorEnabled() && !twoFactorSecretValid()) return 'ADMIN_TOTP_SECRET is not a valid secret.';
+  return null;
+}
 
 export default endpoint({ methods: ['POST'], auth: false }, async ({ request, ip }) => {
   const known = await isKnownDevice(request);
@@ -29,6 +35,11 @@ export default endpoint({ methods: ['POST'], auth: false }, async ({ request, ip
     await logEvent('login-failed', ip);
     return json(401, { error: 'Wrong user name or password' });
   }
+
+  // Only someone with the right password gets this far, so it is safe to say
+  // which setting is wrong.
+  const problem = settingsProblem();
+  if (problem) return json(503, { error: `Your password is right, but ${problem} Fix it in Netlify, then redeploy.` });
 
   let method = 'password only';
   if (twoFactorEnabled()) {

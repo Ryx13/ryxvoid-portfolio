@@ -84,6 +84,18 @@ test('nobody can log in when no credentials are configured', async () => {
   process.env.ADMIN_USERNAME = ''; process.env.ADMIN_PASSWORD_HASH = '';
   assert.equal((await login({ username: '', password: '' })).status, 401);
 });
+test('a wrong setting is named, but only to someone with the right password', async () => {
+  for (const [name, value] of [['SESSION_SECRET', 'short'], ['ADMIN_TOTP_SECRET', 'not base32 0189!']]) {
+    const before = process.env[name];
+    process.env[name] = value;
+    const right = await login();
+    assert.equal(right.status, 503);
+    assert.match(right.data.error, new RegExp(name));
+    assert.equal(right.headers.getSetCookie().length, 0);
+    assert.equal((await login({ password: 'nope' })).data.error, 'Wrong user name or password');
+    process.env[name] = before;
+  }
+});
 test('30 parallel guesses from one address get 5 tries', async () => {
   const results = await Promise.all(Array.from({ length: 30 }, () => login({ password: 'guess' })));
   assert.ok(results.filter((r) => r.status === 401).length <= 5);

@@ -2,9 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { NAV_ITEMS } from '../types';
 import { Menu, X, Terminal, ChevronRight, Download } from 'lucide-react';
-import { gsap } from 'gsap';
 import { useData } from './DataContext';
-import { motion } from 'framer-motion';
 
 interface NavbarProps {
   onTriggerTerminal: () => void;
@@ -111,7 +109,7 @@ const HackerLink: React.FC<{
 export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate }) => {
   const { home } = useData();
   const [logoClicks, setLogoClicks] = useState(0);
-  const [activeSection, setActiveSection] = useState('home');
+  const [activeSection, setActiveSection] = useState('');
   const [scrollProgress, setScrollProgress] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -153,7 +151,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
       // 2. Standard Intersection Logic
       const offset = 180; 
       
-      let currentActive = 'home';
+      let currentActive = '';
       
       for (const item of NAV_ITEMS) {
         const section = document.getElementById(item.id);
@@ -259,7 +257,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
           </div>
 
           {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1">
             {NAV_ITEMS.map((item) => (
               <HackerLink 
                 key={item.id}
@@ -269,11 +267,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
                 onClick={(e) => handleNavClick(e, item.id)}
               />
             ))}
+            <button type="button" onClick={onTriggerTerminal} aria-label="Open terminal" title="Open terminal" className="ml-3 p-2 rounded-lg bg-white/5 border border-white/10 text-white hover:bg-purple-500/20 hover:border-purple-500/50 transition-colors"><Terminal size={16} /></button>
             {home.resumeUrl && home.resumeUrl !== '#' && (
               <a
                 href={home.resumeUrl}
                 download
-                className="ml-3 flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold uppercase tracking-widest text-white hover:bg-purple-500/20 hover:border-purple-500/50 transition-all duration-300"
+                className="ml-2 flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold uppercase tracking-widest text-white hover:bg-purple-500/20 hover:border-purple-500/50 transition-all duration-300"
               >
                 <Download size={14} /> CV
               </a>
@@ -283,7 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
           {/* Mobile Toggle */}
           <button 
             aria-label="Open menu"
-            className="md:hidden text-white p-2"
+            className="xl:hidden text-white p-2"
             onClick={() => setMobileMenuOpen(true)}
           >
             <Menu size={24} />
@@ -344,64 +343,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
   );
 };
 
-export const CipherTitle: React.FC<{ text: string; className?: string }> = ({ text, className }) => {
-  // Start with the real text to avoid layout flash — scramble in on first view only
-  const [displayText, setDisplayText] = useState(text);
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*';
-  const containerRef = useRef<HTMLHeadingElement>(null);
-  // hasAnimated ensures the cipher runs exactly once, never re-triggers on scroll
-  const hasAnimated = useRef(false);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !hasAnimated.current) {
-        hasAnimated.current = true;
-        // Disconnect immediately — we never want this to fire again
-        observer.disconnect();
-
-        let iteration = 0;
-        const interval = setInterval(() => {
-          setDisplayText(
-            text
-              .split('')
-              .map((letter, index) => {
-                if (index < iteration) return letter;
-                return chars[Math.floor(Math.random() * chars.length)];
-              })
-              .join('')
-          );
-
-          iteration += 0.5;
-
-          if (iteration >= text.length) {
-            clearInterval(interval);
-            // Lock in the real text permanently
-            setDisplayText(text);
-          }
-        }, 30);
-      }
-    }, { threshold: 0.1 });
-
-    if (containerRef.current) observer.observe(containerRef.current);
-    return () => observer.disconnect();
-  // text is stable — only run once on mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return (
-    <div className={`relative inline-block ${className?.includes('mb-') ? '' : 'mb-16'}`}>
-      <h2 ref={containerRef} className={`${className || 'text-3xl md:text-5xl font-black text-white'} font-mono flex items-center gap-3 md:gap-4`}>
-        <span className="text-purple-500 text-3xl md:text-5xl">&gt;_</span>
-        <span className="break-all">{displayText}</span>
-        <span className="animate-pulse text-blue-500 ml-1">_</span>
-      </h2>
-      <motion.div
-        initial={{ width: 0 }}
-        whileInView={{ width: '100%' }}
-        viewport={{ once: true }}
-        transition={{ duration: 1.5, ease: 'circOut' }}
-        className="h-[2px] bg-gradient-to-r from-purple-500 to-transparent absolute bottom-2 left-0"
-      />
-    </div>
-  );
-};
+export const SectionTitle: React.FC<{ title: string; note?: string }> = ({ title, note }) => (
+  <header className="mb-12 md:mb-16 text-left w-full">
+    <h2 className="font-display font-extrabold text-white tracking-[-0.035em] leading-[0.95] text-[clamp(2.75rem,7vw,5.5rem)]">{title}</h2>
+    {note && <p className="mt-5 text-lg md:text-xl text-gray-400 max-w-[60ch]">{note}</p>}
+  </header>
+);

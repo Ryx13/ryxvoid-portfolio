@@ -75,7 +75,7 @@ tests/                      Security tests, and a local copy on fake data
 ```bash
 npm install
 npm test                          # security and data-loss tests
-npm run build && npm run local    # whole site on fake data, http://localhost:4321
+npm run build && npm run local    # whole site on sample data, http://localhost:4321
 ```
 
 The local copy never touches the real content. Its login is `demo` / `demo-password`.

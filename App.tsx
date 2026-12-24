@@ -1,16 +1,19 @@
 
 import React, { Suspense, lazy, useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { TerminalModal } from './components/Terminal';
-import { Showcase, ProjectDetailView } from './components/Showcase';
+import { Certificates, Showcase, ProjectDetailView } from './components/Showcase';
 import { Workflow } from './components/Workflow';
 import { AdminLogin } from './components/AdminLogin';
-import { HomeSection, AboutSection, SkillsEducationSection, ContactGuestbookSection, AchievementsGallery } from './components/Pages';
+import { HomeSection, AboutSection, SkillsEducationSection, ContactGuestbookSection, } from './components/Pages';
 import { Navbar } from './components/Layout';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Project } from './types';
 import { Code, User, Github, Globe, Shield, Linkedin, Instagram, Terminal as TerminalIcon } from 'lucide-react';
 import { useData } from './components/DataContext';
+import { Experience } from './components/Experience';
+import { Labs } from './components/Labs';
+import { WritingPage, WritingSection } from './components/Writing';
 import { findByPath, itemPath } from './shared/item-path.mjs';
 
 // Loaded only after logging in, so visitors never download the admin panel.
@@ -46,11 +49,6 @@ const countVisit = (page: string) => {
 };
 
 // SocialIcon component
-const SocialIcon: React.FC<{ href: string; label: string; icon: React.ReactNode }> = ({ href, label, icon }) => (
-  <a href={href} aria-label={label} target="_blank" rel="noreferrer" className="text-gray-500 hover:text-white transition-all duration-300 hover:-translate-y-1">
-    {icon}
-  </a>
-);
 
 export default function App() {
   const { home, items, loading: dataLoading } = useData();
@@ -71,6 +69,8 @@ export default function App() {
   const [showLogin, setShowLogin] = useState(false);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [showWriting, setShowWriting] = useState(false);
+  const cameFrom = useRef('/'); // where closing an item goes back to
 
   // Opening the home page with a live session goes back to the admin panel.
   // "View site" in the panel adds ?site, so you can still see what visitors see.
@@ -86,8 +86,6 @@ export default function App() {
 
   // Loading screen refs
   const welcomeScreenRef = useRef<HTMLDivElement>(null);
-  // Ref for fixed social media buttons
-  const fixedSocialsRef = useRef<HTMLDivElement>(null);
 
   // 1. Intro: under a second and a half, then the site.
   useEffect(() => {
@@ -109,20 +107,23 @@ export default function App() {
   // 3. Every project, certificate and post has its own address.
   useEffect(() => {
     if (!appReady) return;
-    const showFromAddress = () => setSelectedProject(findByPath(window.location.pathname, items));
+    const showFromAddress = () => {
+      setSelectedProject(findByPath(window.location.pathname, items));
+      setShowWriting(window.location.pathname === '/writing');
+    };
     showFromAddress();
     window.addEventListener('popstate', showFromAddress);
     return () => window.removeEventListener('popstate', showFromAddress);
   }, [appReady, items]);
 
   useEffect(() => {
-    document.title = selectedProject ? `${selectedProject.title} | Ryan Dube` : 'Ryan Dube | Offensive Security & Penetration Testing';
-  }, [selectedProject]);
+    document.title = selectedProject ? `${selectedProject.title} | Ryan Dube` : showWriting ? 'Writing | Ryan Dube' : 'Ryan Dube | Offensive Security & Penetration Testing';
+  }, [selectedProject, showWriting]);
 
   useEffect(() => {
     if (!appReady || isAdminLoggedIn) return;
-    countVisit(selectedProject ? `${selectedProject.category}:${selectedProject.id}` : 'home');
-  }, [appReady, isAdminLoggedIn, selectedProject?.id]);
+    countVisit(selectedProject ? `${selectedProject.category}:${selectedProject.id}` : showWriting ? 'writing' : 'home');
+  }, [appReady, isAdminLoggedIn, selectedProject?.id, showWriting]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -246,9 +247,8 @@ export default function App() {
         const titleChars = document.querySelectorAll('.title-char');
         if (titleChars.length > 0) {
             // Animate IN (Blur -> Clear, Slide Up)
-            gsap.to(titleChars, {
+            gsap.fromTo(titleChars, { opacity: 0, y: 60 }, {
                 opacity: 1,
-                filter: 'blur(0px)',
                 y: 0,
                 duration: 1.2,
                 stagger: 0.05,
@@ -290,25 +290,6 @@ export default function App() {
             });
         });
 
-        // Social Icons animation
-        if (fixedSocialsRef.current) {
-          const contactSection = document.getElementById('contact');
-          if (contactSection) {
-            gsap.set(fixedSocialsRef.current, { opacity: 1, y: 0 });
-            gsap.to(fixedSocialsRef.current, {
-              opacity: 0,
-              y: 50,
-              ease: 'power2.out',
-              scrollTrigger: {
-                trigger: contactSection,
-                start: 'top bottom-=200px',
-                end: 'top center',
-                scrub: true,
-              }
-            });
-          }
-        }
-
         ScrollTrigger.refresh();
       }, 300);
 
@@ -337,15 +318,19 @@ export default function App() {
     setIsAdminLoggedIn(true);
   };
 
-  const openProject = (project: Project) => {
-    window.history.pushState(null, '', itemPath(project));
+  const go = (path: string, project: Project | null = null) => {
+    window.history.pushState(null, '', path);
     setSelectedProject(project);
+    setShowWriting(path === '/writing');
   };
 
-  const handleCloseProject = () => {
-    if (isItemPage()) window.history.pushState(null, '', '/');
-    setSelectedProject(null);
+  const openProject = (project: Project) => {
+    if (!selectedProject) cameFrom.current = showWriting ? '/writing' : '/';
+    setShowTerminal(false);
+    go(itemPath(project), project);
   };
+
+  const goHome = () => { if (isItemPage()) go('/'); };
 
   return (
     <div className="text-offwhite font-sans selection:bg-midnight selection:text-white relative min-h-screen bg-black overflow-x-hidden">
@@ -421,43 +406,36 @@ export default function App() {
         <div className={`relative z-10 transition-opacity duration-500 ${appReady ? 'opacity-100' : 'opacity-0'}`}>
             <Navbar 
               onTriggerTerminal={() => setShowTerminal(true)}
-              onNavigate={handleCloseProject}
+              onNavigate={goHome}
             />
 
             <main className="w-full pb-12">
-            <HomeSection />
+            <HomeSection onOpen={openProject} onRequestAuth={handleRequestAuth} />
             <AboutSection />
+            <Experience />
             <SkillsEducationSection />
-            <section id="workflow">
-                <Workflow />
-            </section>
+            <section id="workflow"><Workflow /></section>
             <Showcase onProjectSelect={openProject} />
-            <AchievementsGallery />
+            <Certificates onSelect={openProject} />
+            <WritingSection onOpen={openProject} onAll={() => go('/writing')} />
+            <Labs />
             <ContactGuestbookSection />
             </main>
 
-            {/* Fixed Social Icons */}
-            <div 
-              ref={fixedSocialsRef} 
-              className="fixed bottom-12 right-12 z-20 hidden md:flex flex-col items-center gap-6"
-            >
-                {home.githubUrl && <SocialIcon label="GitHub" href={home.githubUrl} icon={<Github size={20} />} />}
-                {home.linkedinUrl && <SocialIcon label="LinkedIn" href={home.linkedinUrl} icon={<Linkedin size={20} />} />}
-                {home.instagramUrl && <SocialIcon label="Instagram" href={home.instagramUrl} icon={<Instagram size={20} />} />}
-                {home.htbUrl && <SocialIcon label="Hack The Box" href={home.htbUrl} icon={<Shield size={20} />} />}
-                {home.thmUrl && <SocialIcon label="TryHackMe" href={home.thmUrl} icon={<TerminalIcon size={20} />} />}
-                <div className="w-[1px] h-12 bg-gradient-to-b from-gray-800 to-transparent"></div>
-            </div>
         </div>
       )}
 
       {/* Modals */}
       {selectedProject && (
-        <ProjectDetailView 
-          project={selectedProject} 
-          onBack={handleCloseProject} 
+        <ProjectDetailView
+          key={selectedProject.id}
+          project={selectedProject}
+          onBack={() => go(cameFrom.current)}
+          onOpen={openProject}
         />
       )}
+
+      {appReady && showWriting && !selectedProject && <WritingPage onOpen={openProject} onBack={goHome} />}
 
       {showLogin && (
         <AdminLogin 
@@ -468,7 +446,8 @@ export default function App() {
 
       {showTerminal && (
         <TerminalModal 
-          onClose={() => setShowTerminal(false)} 
+          onClose={() => setShowTerminal(false)}
+          onOpen={openProject}
           onRequestAuth={handleRequestAuth}
         />
       )}

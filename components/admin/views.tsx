@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle, Download, History, Mail, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Download, History, Mail, PenLine, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Message, Project, SiteContent } from '../../types';
 import { ApiError, api, download, timeAgo } from './api';
 import { needingAttention, isDraft, sectionOf } from './attention';
@@ -85,8 +85,8 @@ export function securityChecks({ checks }: SecurityData) {
 
 export const Overview: React.FC<{
   content: SiteContent; security: SecurityData | null; stats: StatsData | null; messages: Message[] | null;
-  go: (section: string, itemId?: string) => void;
-}> = ({ content, security, stats, messages, go }) => {
+  go: (section: string, itemId?: string) => void; onNewArticle: () => void;
+}> = ({ content, security, stats, messages, go, onNewArticle }) => {
   const failing = security ? securityChecks(security).filter((c) => !c.ok) : [];
   const attention = needingAttention(content);
   const drafts = content.items.filter(isDraft);
@@ -112,6 +112,7 @@ export const Overview: React.FC<{
           {failed !== undefined && <>{failed || 'No'} failed login {failed === 1 ? 'attempt' : 'attempts'}. </>}
           {messages && <>{messages.length || 'No'} {messages.length === 1 ? 'message' : 'messages'} in your inbox.</>}
         </p>
+        <Button look="primary" className="mt-6" onClick={onNewArticle}><PenLine size={16} /> New article</Button>
       </section>
       <div className="grid gap-12 xl:grid-cols-2">
         <div className="space-y-10 min-w-0">
@@ -140,7 +141,7 @@ export const Overview: React.FC<{
   );
 };
 
-const PAGE_NAMES: Record<string, string> = { home: 'Home page', cv: 'CV downloads' };
+const PAGE_NAMES: Record<string, string> = { home: 'Home page', writing: 'All articles', cv: 'CV downloads' };
 export const Visitors: React.FC<{ stats: StatsData | null; error: string; reload: () => void; content: SiteContent }> = ({ stats, error, reload, content }) => {
   if (!stats) return <Loading error={error} retry={reload} />;
   const pageName = (key: string) => PAGE_NAMES[key] || content.items.find((i) => key === `${i.category}:${i.id}`)?.title || 'Removed page';
@@ -230,6 +231,15 @@ export const Backups: React.FC<{
     if (!chosen) return;
     try {
       const parsed = JSON.parse(await chosen.text());
+      // A file of prepared changes: each one is merged into the item with the same id.
+      if (Array.isArray(parsed.updates)) {
+        const changes = new Map<string, Partial<Project>>(parsed.updates.map((u: Project) => [u.id, u]));
+        const matched = saved.items.filter((i) => changes.has(i.id)).length;
+        if (!matched) throw new Error();
+        if (dirty && !confirm('This replaces your unsaved changes. Continue?')) return;
+        setWork({ ...saved, items: saved.items.map((i) => ({ ...i, ...changes.get(i.id) })) });
+        return notify(`${matched} ${matched === 1 ? 'item' : 'items'} updated. Check them, then save to put them live.`);
+      }
       const content = parsed.content || parsed.record || parsed; // our files, or a saved copy of /api/data
       const known = Object.keys(saved).filter((k) => typeof content[k] === 'object' && content[k] && Array.isArray(content[k]) === Array.isArray((saved as any)[k]));
       if (!known.length) throw new Error();

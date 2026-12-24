@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  /* A big first letter opens every article */
+  .drop-cap::first-letter {
+    float: left;
+    font-family: 'Bricolage Grotesque Variable', sans-serif;
+    font-weight: 800;
+    font-size: 4.4em;
+    line-height: 0.78;
+    padding: 0.06em 0.1em 0 0;
+    color: var(--accent);
+  }
+}
+
 /* RESET */
 html, body {
   margin: 0;
@@ -10,7 +23,7 @@ html, body {
   min-height: 100%;
   background: #000000; /* Pure black background */
   overflow-x: hidden;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter Variable', 'Inter', sans-serif;
 }
 
 #root {

@@ -1,7 +1,7 @@
 
 import React, { Suspense, lazy, useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { TerminalModal } from './components/Terminal';
-import { Showcase, ProjectDetailView } from './components/Showcase';
+import { Certificates, Showcase, ProjectDetailView } from './components/Showcase';
 import { Workflow } from './components/Workflow';
 import { AdminLogin } from './components/AdminLogin';
 import { HomeSection, AboutSection, SkillsEducationSection, ContactGuestbookSection, } from './components/Pages';
@@ -413,13 +413,12 @@ export default function App() {
             <HomeSection onOpen={openProject} onRequestAuth={handleRequestAuth} />
             <AboutSection />
             <Experience />
+            <SkillsEducationSection />
+            <section id="workflow"><Workflow /></section>
             <Showcase onProjectSelect={openProject} />
+            <Certificates onSelect={openProject} />
             <WritingSection onOpen={openProject} onAll={() => go('/writing')} />
             <Labs />
-            <SkillsEducationSection />
-            <section id="workflow">
-                <Workflow />
-            </section>
             <ContactGuestbookSection />
             </main>
 

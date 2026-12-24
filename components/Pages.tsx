@@ -160,14 +160,14 @@ export const SkillsEducationSection: React.FC = () => {
   ];
 
   return (
-    <section id="capabilities" ref={sectionRef} className="py-24 relative bg-black/40 backdrop-blur-sm min-h-[800px]">
+    <section id="capabilities" ref={sectionRef} className="py-24 md:py-32 relative bg-black">
        <div className="absolute inset-0 z-0 opacity-15 pointer-events-none"><CircuitBoard /></div>
        
        <div className="w-[90%] max-w-7xl mx-auto relative z-10">
           
           {/* HEADER */}
-          <div className="mb-12 reveal-text flex flex-col items-center text-center">
-                <SectionTitle title="Capabilities" />
+          <div className="reveal-text">
+                <SectionTitle title="Capabilities" note="What I work with, what I have studied and where I can help." />
           </div>
 
           {/* TAB NAVIGATION */}
@@ -176,11 +176,8 @@ export const SkillsEducationSection: React.FC = () => {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id as any)}
-                    className={`flex items-center gap-2 px-6 py-3 rounded-full border transition-all duration-300 font-bold uppercase tracking-wider text-xs md:text-sm ${
-                        activeTab === tab.id 
-                        ? 'bg-purple-500/20 border-purple-500 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]' 
-                        : 'bg-[#0a0a0a] border-white/10 text-gray-500 hover:border-white/30 hover:text-white'
-                    }`}
+                    aria-pressed={activeTab === tab.id}
+                    className={`flex items-center gap-2.5 px-6 py-3 rounded-lg font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight ${activeTab === tab.id ? 'bg-midnight text-white' : 'text-gray-300 ring-1 ring-white/20 hover:bg-white/10'}`}
                   >
                       {tab.icon}
                       {tab.label}
@@ -189,13 +186,13 @@ export const SkillsEducationSection: React.FC = () => {
           </div>
 
           {/* TAB CONTENT AREA */}
-          <div ref={contentRef} className="min-h-[500px]">
+          <div ref={contentRef} className="md:min-h-[24rem]">
               
               {/* SKILLS TAB */}
               {activeTab === 'skills' && (
                   <div className="w-full">
                       <div className="mb-10 tab-anim-item">
-                        <h3 className="text-3xl font-black text-white mb-2">Technical Proficiency</h3>
+                        <h3 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white mb-2">Technical Proficiency</h3>
                         <p className="text-gray-400">What I use to find, exploit and fix weaknesses.</p>
                       </div>
                       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-6">
@@ -206,7 +203,7 @@ export const SkillsEducationSection: React.FC = () => {
                                     <SpotlightCard spotlightColor='rgba(139, 92, 246, 0.12)' className="aspect-square bg-[#080808] border border-white/5 rounded-2xl flex flex-col items-center justify-center gap-3 hover:border-white/20 transition-all duration-500 group cursor-default relative overflow-hidden p-0 shadow-lg">
                                         <div className={`absolute inset-0 opacity-0 group-hover:opacity-[0.08] transition-opacity ${skill.bg}`}></div>
                                         <div className={`p-3 rounded-xl bg-white/[0.05] text-gray-400 group-hover:text-white group-hover:scale-110 transition-all duration-500`}><Icon size={28} /></div>
-                                        <span className={`text-[10px] font-bold uppercase tracking-widest text-gray-400 group-hover:text-gray-100 transition-colors px-2 text-center`}>{skill.name}</span>
+                                        <span className={`text-sm font-medium text-gray-300 group-hover:text-white transition-colors px-2 text-center`}>{skill.name}</span>
                                     </SpotlightCard>
                                 </Magnet>
                             )
@@ -219,7 +216,7 @@ export const SkillsEducationSection: React.FC = () => {
               {activeTab === 'education' && (
                    <div className="max-w-5xl">
                         <div className="mb-10 tab-anim-item">
-                            <h3 className="text-3xl font-black text-white mb-2">Academic Background</h3>
+                            <h3 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white mb-2">Academic Background</h3>
                         </div>
                         {education.length > 0 ? (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -256,7 +253,7 @@ export const SkillsEducationSection: React.FC = () => {
               {activeTab === 'services' && (
                   <div className="max-w-7xl mx-auto">
                         <div className="mb-12 tab-anim-item">
-                            <h3 className="text-3xl font-black text-white mb-2">Areas of Expertise</h3>
+                            <h3 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white mb-2">Areas of Expertise</h3>
                             <p className="text-gray-400">Core competencies across offensive security and secure development.</p>
                         </div>
                         

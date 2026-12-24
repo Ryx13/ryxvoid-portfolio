@@ -10,13 +10,13 @@ import { SectionTitle } from './Layout';
 import { BackButton, Lightbox, Overlay } from './Overlay';
 import { Replay } from './Replay';
 import { Blocks } from './RichText';
-import { RVR_CAPTION, RVR_REPO, RVR_SCRIPT } from './rvrReplay';
+import { RVR_CAPTION, RVR_REPO, RVR_REPORT, RVR_SCRIPT } from './rvrReplay';
 
 type Open = (project: Project) => void;
 const violet = { '--accent': '#a98bff' } as React.CSSProperties;
 
 export const Showcase: React.FC<{ onProjectSelect: Open }> = ({ onProjectSelect }) => {
-  const { projects, certificates } = useData();
+  const { projects } = useData();
   const [all, setAll] = useState(false);
   const [first, ...rest] = projects;
   const shown = all ? rest : rest.slice(0, 4);
@@ -56,23 +56,29 @@ export const Showcase: React.FC<{ onProjectSelect: Open }> = ({ onProjectSelect 
           </div>
         )}
         {rest.length > 4 && <button type="button" onClick={() => setAll(!all)} className="mt-12 rounded-lg px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 hover:bg-white hover:text-black transition-colors">{all ? 'Show fewer' : `See all ${projects.length} projects`}</button>}
+      </div>
+    </section>
+  );
+};
 
-        {certificates.length > 0 && (
-          <div className="mt-28">
-            <h3 className="font-display font-extrabold text-3xl md:text-4xl tracking-tight text-white mb-8">Certificates</h3>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-              {certificates.map((c) => (
-                <a key={c.id} {...cardLink(c, onProjectSelect)} className="group block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight">
-                  <span className="block aspect-[4/3] rounded-xl overflow-hidden bg-[#15121c] ring-1 ring-white/10 group-hover:ring-midnight transition-shadow">
-                    {c.thumbnailUrl && <img src={c.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-contain p-3" />}
-                  </span>
-                  <span className="block font-semibold text-white mt-4 leading-snug group-hover:text-[#a98bff] transition-colors">{c.title}</span>
-                  <span className="block text-gray-400 mt-1">{[c.role, c.date].filter(Boolean).join(', ')}</span>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
+export const Certificates: React.FC<{ onSelect: Open }> = ({ onSelect }) => {
+  const { certificates } = useData();
+  if (!certificates.length) return null;
+  return (
+    <section id="certificates" className="py-24 md:py-32 bg-black">
+      <div className="w-[90%] max-w-7xl mx-auto">
+        <SectionTitle title="Certificates" note="Exams and programmes I've completed." />
+        <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+          {certificates.map((c) => (
+            <a key={c.id} {...cardLink(c, onSelect)} className="group block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight">
+              <span className="block aspect-[4/3] rounded-xl overflow-hidden bg-[#15121c] ring-1 ring-white/10 group-hover:ring-midnight transition-shadow">
+                {c.thumbnailUrl && <img src={c.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-contain p-3" />}
+              </span>
+              <span className="block font-display font-bold text-xl tracking-tight text-white mt-5 leading-snug group-hover:text-[#a98bff] transition-colors">{c.title}</span>
+              <span className="block text-gray-400 mt-1.5">{[c.role, c.date].filter(Boolean).join(', ')}</span>
+            </a>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -114,7 +120,20 @@ const ProjectPage: React.FC<{ project: Project; onBack: () => void }> = ({ proje
           )}
 
           {!hasReplay && RVR_REPO.test(project.githubLink || '')
-            ? <div className="mt-16"><Replay script={RVR_SCRIPT} caption={RVR_CAPTION} /></div>
+            ? (
+              <>
+                <div className="mt-16"><Replay script={RVR_SCRIPT} caption={RVR_CAPTION} /></div>
+                <figure className="mt-16">
+                  <h2 className="font-display font-bold text-2xl md:text-3xl tracking-tight text-white mb-6">The report it writes</h2>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6">
+                    {RVR_REPORT.map((page) => (
+                      <button key={page.url} type="button" aria-label={`Enlarge: ${page.label}`} onClick={() => setImage(page.url)} className="block rounded-lg overflow-hidden bg-white cursor-zoom-in ring-1 ring-white/10 hover:ring-2 hover:ring-midnight focus:outline-none focus-visible:ring-2 focus-visible:ring-midnight"><img src={page.url} alt={page.label} loading="lazy" className="w-full h-auto" /></button>
+                    ))}
+                  </div>
+                  <figcaption className="mt-3 text-sm text-gray-400">Three of 20 pages from a sample PDF report, made by RVR v2 from its own demo data.</figcaption>
+                </figure>
+              </>
+            )
             : project.thumbnailUrl && <button type="button" aria-label="Enlarge image" onClick={() => setImage(project.thumbnailUrl)} className="block w-full mt-16 rounded-2xl overflow-hidden cursor-zoom-in"><img src={project.thumbnailUrl} alt="" className="w-full max-h-[34rem] object-cover" /></button>}
 
           <div className="grid lg:grid-cols-[minmax(0,1fr)_19rem] gap-16 mt-20">

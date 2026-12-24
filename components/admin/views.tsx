@@ -231,6 +231,15 @@ export const Backups: React.FC<{
     if (!chosen) return;
     try {
       const parsed = JSON.parse(await chosen.text());
+      // A file of prepared changes: each one is merged into the item with the same id.
+      if (Array.isArray(parsed.updates)) {
+        const changes = new Map<string, Partial<Project>>(parsed.updates.map((u: Project) => [u.id, u]));
+        const matched = saved.items.filter((i) => changes.has(i.id)).length;
+        if (!matched) throw new Error();
+        if (dirty && !confirm('This replaces your unsaved changes. Continue?')) return;
+        setWork({ ...saved, items: saved.items.map((i) => ({ ...i, ...changes.get(i.id) })) });
+        return notify(`${matched} ${matched === 1 ? 'item' : 'items'} updated. Check them, then save to put them live.`);
+      }
       const content = parsed.content || parsed.record || parsed; // our files, or a saved copy of /api/data
       const known = Object.keys(saved).filter((k) => typeof content[k] === 'object' && content[k] && Array.isArray(content[k]) === Array.isArray((saved as any)[k]));
       if (!known.length) throw new Error();

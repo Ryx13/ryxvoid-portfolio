@@ -85,17 +85,17 @@ export const Workflow: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col justify-center relative py-32">
-      <div className="w-[90%] max-w-[1440px] mx-auto">
-        <div className="mb-12 reveal-text flex flex-col items-center text-center">
-            <SectionTitle title="Operational Workflow" />
+    <div className="relative py-24 md:py-32 bg-black">
+      <div className="w-[90%] max-w-7xl mx-auto">
+        <div className="reveal-text">
+            <SectionTitle title="Operational Workflow" note="How I run an engagement, from scoping to the final report." />
         </div>
         
         <div className="reveal-card">
             <SpotlightCard className="w-full h-96 md:h-[500px] relative overflow-hidden rounded-xl bg-black/40 border border-white/10 flex items-center justify-center p-4 shadow-2xl" spotlightColor="rgba(139, 92, 246, 0.15)">
             <div className="absolute inset-0 bg-[linear-gradient(rgba(139,92,246,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(139,92,246,0.03)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none"></div>
             
-            <div ref={containerRef} className="w-full h-full">
+            <div ref={containerRef} tabIndex={0} role="group" aria-label="Diagram of the engagement workflow" className="w-full h-full overflow-x-auto [&>svg]:min-w-[640px]">
                 <svg className="w-full h-full relative z-10" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid meet">
                     <defs>
                         <filter id="glow-purple">

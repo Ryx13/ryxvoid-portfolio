@@ -135,6 +135,7 @@ export interface SiteContent {
 export const NAV_ITEMS = [
   { id: 'about', label: 'About' },
   { id: 'experience', label: 'Experience' },
+  { id: 'capabilities', label: 'Capabilities' },
   { id: 'showcase', label: 'Projects' },
   { id: 'writing', label: 'Writing' },
   { id: 'achievements', label: 'Labs' },

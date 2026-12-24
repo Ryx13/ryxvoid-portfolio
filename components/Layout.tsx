@@ -257,7 +257,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
           </div>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden xl:flex items-center gap-1">
             {NAV_ITEMS.map((item) => (
               <HackerLink 
                 key={item.id}
@@ -282,7 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
           {/* Mobile Toggle */}
           <button 
             aria-label="Open menu"
-            className="lg:hidden text-white p-2"
+            className="xl:hidden text-white p-2"
             onClick={() => setMobileMenuOpen(true)}
           >
             <Menu size={24} />

@@ -13,6 +13,11 @@ export default {
         midnight: '#8b5cf6',
         secondary: '#3b82f6',
         card: '#18181b',
+        // Admin panel
+        ink: { DEFAULT: '#100b19', panel: '#181124', raised: '#221833', line: '#382b52', text: '#eeeaf6', muted: '#aa9fc0' },
+        ok: '#4cc38a',
+        warn: '#e8b04b',
+        bad: '#f0706a',
       },
       fontFamily: {
         sans: ['Inter', 'sans-serif'],

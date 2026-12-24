@@ -1,80 +1,86 @@
 // ============================================================
-// Persistent (cross-invocation) security state using Netlify Blobs:
-//  - login attempt counters, for rate limiting / lockout
-//  - a rolling log of recent login attempts, for the admin dashboard
-//  - the "session version" counter, bumped to revoke all sessions
-// Netlify Blobs is auto-configured when running on Netlify — no
-// extra credentials needed in production.
+// Persistent security state in Netlify Blobs:
+//  - login attempt counters (per network, and across all networks)
+//  - a rolling log of security events, for the admin panel
+//  - the session version, bumped to end every session at once
+//  - single sessions ended by logging out
 // ============================================================
-import { getStore } from '@netlify/blobs';
+import { store, readJSON, updateJSON } from './blob-json.mjs';
 
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const MAX_ATTEMPTS = 5;
-const LOG_LIMIT = 50;
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_PER_NETWORK = 5;
+const MAX_OVERALL = 40;
+const LOG_LIMIT = 200;
 
-function store() {
-  return getStore('security');
+// An IPv6 user controls a whole /64 block, so count the block, not the address.
+export function networkOf(ip) {
+  if (!ip.includes(':')) return ip;
+  if (ip.includes('.')) return ip.slice(ip.lastIndexOf(':') + 1); // IPv4 inside IPv6
+  const [head, tail = ''] = ip.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '').toLowerCase()).join(':');
 }
 
-export async function checkRateLimit(ip) {
-  const s = store();
-  const key = `attempts:${ip}`;
-  const raw = await s.get(key, { type: 'json' });
+// Adds one to a counter and reports whether it is over the limit. Counting
+// happens before the check, so parallel guesses are all counted.
+export async function countUp(key, max, windowMs) {
   const now = Date.now();
-
-  if (!raw || now - raw.firstAttempt > WINDOW_MS) {
-    return { limited: false, remaining: MAX_ATTEMPTS };
+  try {
+    const entry = await updateJSON('security', key, (e) => {
+      if (!e || now - e.first > windowMs) return { count: 1, first: now };
+      if (e.count > max) return undefined;
+      return { count: e.count + 1, first: e.first };
+    });
+    return { limited: entry.count > max, count: entry.count, retryAfterMs: Math.max(0, windowMs - (now - entry.first)) };
+  } catch {
+    return { limited: true, count: max + 1, retryAfterMs: 60 * 1000 }; // if unsure, refuse
   }
-
-  const remaining = Math.max(0, MAX_ATTEMPTS - raw.count);
-  return { limited: raw.count >= MAX_ATTEMPTS, remaining, retryAfterMs: WINDOW_MS - (now - raw.firstAttempt) };
 }
 
-export async function recordAttempt(ip, success) {
-  const s = store();
-  const key = `attempts:${ip}`;
-  const now = Date.now();
-
-  if (success) {
-    await s.delete(key);
-  } else {
-    const raw = await s.get(key, { type: 'json' });
-    if (!raw || now - raw.firstAttempt > WINDOW_MS) {
-      await s.setJSON(key, { count: 1, firstAttempt: now });
-    } else {
-      await s.setJSON(key, { count: raw.count + 1, firstAttempt: raw.firstAttempt });
-    }
-  }
-
-  // rolling log for the admin "Security" tab
-  const logKey = 'login-log';
-  const log = (await s.get(logKey, { type: 'json' })) || [];
-  log.unshift({ ip: maskIp(ip), success, at: new Date(now).toISOString() });
-  await s.setJSON(logKey, log.slice(0, LOG_LIMIT));
+// Overall limit stops guessing spread across many addresses. A device that has
+// logged in before skips it, so an attacker can't lock the owner out.
+export async function countLoginAttempt(ip, knownDevice) {
+  const own = await countUp(`login:${networkOf(ip)}`, MAX_PER_NETWORK, WINDOW_MS);
+  if (own.limited || knownDevice) return own;
+  return countUp('login-overall', MAX_OVERALL, WINDOW_MS);
 }
 
-export async function getLoginLog() {
-  const s = store();
-  return (await s.get('login-log', { type: 'json' })) || [];
+export const clearLoginAttempts = (ip) => store('security').delete(`login:${networkOf(ip)}`);
+
+export async function logEvent(event, ip, detail = '') {
+  const entry = { event, ip: maskIp(ip), detail, at: new Date().toISOString() };
+  await updateJSON('security', 'login-log', (log) => [entry, ...(log || [])].slice(0, LOG_LIMIT)).catch(() => {});
+}
+
+export async function getEventLog() {
+  const log = (await readJSON('security', 'login-log')) || [];
+  // Entries written by the previous version only had a success flag.
+  return log.map((e) => (e.event ? e : { ...e, event: e.success ? 'login' : 'login-failed', detail: '' }));
 }
 
 export async function getSessionVersion() {
-  const s = store();
-  const v = await s.get('session-version', { type: 'json' });
+  const v = await readJSON('security', 'session-version');
   return typeof v === 'number' ? v : 1;
 }
 
-export async function bumpSessionVersion() {
-  const s = store();
-  const current = await getSessionVersion();
-  const next = current + 1;
-  await s.setJSON('session-version', next);
-  return next;
+export const bumpSessionVersion = () =>
+  updateJSON('security', 'session-version', (v) => (typeof v === 'number' ? v : 1) + 1);
+
+export const endSession = (id, expiresAt) =>
+  updateJSON('security', 'ended-sessions', (list) => [
+    ...(list || []).filter((s) => s.exp > Date.now() / 1000),
+    { id, exp: expiresAt },
+  ]);
+
+export async function sessionEnded(id) {
+  return ((await readJSON('security', 'ended-sessions')) || []).some((s) => s.id === id);
 }
 
-function maskIp(ip) {
+export function maskIp(ip) {
   if (!ip || ip === 'unknown') return 'unknown';
   const parts = ip.split('.');
   if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.xxx`;
-  return ip.slice(0, 8) + '…'; // IPv6 — show only prefix
+  return `${networkOf(ip)}::xxx`;
 }

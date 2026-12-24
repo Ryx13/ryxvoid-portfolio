@@ -249,9 +249,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
           <div className="flex items-center gap-5">
             <Logo onClick={() => setLogoClicks(c => c + 1)} url={home.logoUrl} />
             <div className="hidden md:flex flex-col justify-center">
-              <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-gray-400 tracking-tighter leading-none filter drop-shadow-lg">
+              <p className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-white to-gray-400 tracking-tighter leading-none filter drop-shadow-lg">
                 ryxvoid
-              </h1>
+              </p>
               <span className="text-[10px] font-bold text-purple-500 tracking-[0.35em] leading-tight ml-0.5 mt-1">
                 PORTFOLIO
               </span>
@@ -282,6 +282,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
 
           {/* Mobile Toggle */}
           <button 
+            aria-label="Open menu"
             className="md:hidden text-white p-2"
             onClick={() => setMobileMenuOpen(true)}
           >
@@ -296,10 +297,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
       {/* Mobile Menu Overlay */}
       <div 
         className={`fixed inset-0 z-[60] bg-black/95 backdrop-blur-xl transition-all duration-500 flex flex-col justify-center items-center
-          ${mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}
+          ${mobileMenuOpen ? 'opacity-100 pointer-events-auto visible' : 'opacity-0 pointer-events-none invisible'}
         `}
       >
         <button 
+          aria-label="Close menu"
           className="absolute top-8 right-8 text-white/50 hover:text-white transition-colors"
           onClick={() => setMobileMenuOpen(false)}
         >
@@ -335,7 +337,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onTriggerTerminal, onNavigate })
         )}
 
         <div className="absolute bottom-12 left-0 w-full text-center">
-             <p className="text-gray-600 font-mono text-xs">RYXVOID /// 2024</p>
+             <p className="text-gray-600 font-mono text-xs">RYXVOID /// {new Date().getFullYear()}</p>
         </div>
       </div>
     </>

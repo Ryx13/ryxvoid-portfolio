@@ -10,7 +10,6 @@ import Threads from './Threads';
 import ProfileCard from './ProfileCard';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { CONFIG } from '../config';
 
 const ICON_MAP: Record<string, any> = {
   Layout, Code, Terminal, Globe, Smartphone, Server, Database, Box, Shield,
@@ -118,7 +117,7 @@ export const HomeSection: React.FC = () => {
         <div className="reveal-home-title text-center w-full flex flex-col items-center">
             <h1 className="text-6xl md:text-9xl font-black text-white tracking-tighter leading-[0.8] mb-8 flex flex-wrap justify-center gap-1 md:gap-3">
                 {title.split('').map((char, i) => (
-                    <span key={i} className="title-char inline-block opacity-0" style={{ transform: 'translateY(50px)', filter: 'blur(10px)' }}>{char}</span>
+                    <span key={i} className="title-char inline-block opacity-0" style={{ transform: 'translateY(50px)', filter: 'blur(10px)' }}>{char === ' ' ? '\u00A0' : char}</span>
                 ))}
             </h1>
             
@@ -770,7 +769,8 @@ export const AchievementsGallery: React.FC = () => {
 };
 
 export const ContactGuestbookSection: React.FC = () => {
-    const { home, submitContactMessage } = useData();
+    const { home } = useData();
+    const [website, setWebsite] = useState(''); // trap for bots, hidden from people
     const [cName, setCName] = useState('');
     const [cEmail, setCEmail] = useState('');
     const [cMessage, setCMessage] = useState('');
@@ -784,35 +784,20 @@ export const ContactGuestbookSection: React.FC = () => {
         setIsContactSending(true);
         setContactError('');
 
-        const templateParams = {
-            name: cName,
-            email: cEmail,
-            message: cMessage,
-            date: new Date().toLocaleString(),
-            reply_to: cEmail,
-        };
-
-        const data = {
-            service_id: CONFIG.EMAILJS.SERVICE_ID,
-            template_id: CONFIG.EMAILJS.TEMPLATE_ID,
-            user_id: CONFIG.EMAILJS.PUBLIC_KEY,
-            template_params: templateParams,
-        };
-
         try {
-            const response = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+            const response = await fetch('/api/contact', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(data),
+                body: JSON.stringify({ name: cName, email: cEmail, message: cMessage, website }),
             });
 
             if (response.ok) {
-                submitContactMessage({ name: cName, email: cEmail, service: 'Direct Message', message: cMessage }).catch(() => {});
                 setCName(''); setCEmail(''); setCMessage('');
                 setContactSuccess(true);
                 setTimeout(() => setContactSuccess(false), 5000);
             } else {
-                setContactError('Failed to send. Please try again or email me directly.');
+                const data = await response.json().catch(() => null);
+                setContactError(data?.error || 'Failed to send. Please try again or email me directly.');
             }
         } catch {
             setContactError('Network error. Please email me directly.');
@@ -842,25 +827,26 @@ export const ContactGuestbookSection: React.FC = () => {
                         <p className="text-gray-400 text-sm mb-10 leading-relaxed max-w-xs">Have something to discuss? Fill in the form or reach me directly via the links below.</p>
 
                         <form onSubmit={handleContactSubmit} className="space-y-6">
+                            <input type="text" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] w-px h-px" />
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div className="relative group">
-                                    <input required type="text" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all placeholder-gray-600 text-sm" placeholder="Your Name" />
+                                    <input required maxLength={100} aria-label="Your name" autoComplete="name" type="text" value={cName} onChange={(e) => setCName(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all placeholder-gray-600 text-sm" placeholder="Your Name" />
                                     <User size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-purple-500 transition-colors" />
                                 </div>
                                 <div className="relative group">
-                                    <input required type="email" value={cEmail} onChange={(e) => setCEmail(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all placeholder-gray-600 text-sm" placeholder="Your Email" />
+                                    <input required maxLength={200} aria-label="Your email" autoComplete="email" type="email" value={cEmail} onChange={(e) => setCEmail(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all placeholder-gray-600 text-sm" placeholder="Your Email" />
                                     <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-600 group-focus-within:text-purple-500 transition-colors" />
                                 </div>
                             </div>
                             <div className="relative group">
-                                <textarea required rows={6} value={cMessage} onChange={(e) => setCMessage(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all resize-none placeholder-gray-600 text-sm" placeholder="Your Message"></textarea>
+                                <textarea required maxLength={5000} aria-label="Your message" rows={6} value={cMessage} onChange={(e) => setCMessage(e.target.value)} className="w-full bg-[#18181b] border border-[#27272a] rounded-2xl px-12 py-4 text-white focus:outline-none focus:border-purple-500/50 transition-all resize-none placeholder-gray-600 text-sm" placeholder="Your Message"></textarea>
                                 <MessageSquare size={18} className="absolute left-4 top-6 text-gray-600 group-focus-within:text-purple-500 transition-colors" />
                             </div>
                             <button type="submit" disabled={isContactSending} className="w-full py-4 bg-gradient-to-r from-[#7c3aed] to-[#3b82f6] text-white font-bold rounded-2xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all shadow-lg shadow-purple-500/20 uppercase tracking-widest text-xs disabled:opacity-50">
                                 <Send size={16} /> {isContactSending ? 'Sending...' : 'Send Message'}
                             </button>
-                            {contactSuccess && <div className="text-green-400 text-center text-sm font-bold animate-pulse">✓ Message sent! I'll be in touch soon.</div>}
-                            {contactError && <div className="text-red-400 text-center text-sm font-bold">{contactError}</div>}
+                            {contactSuccess && <div role="status" className="text-green-400 text-center text-sm font-bold animate-pulse">✓ Message sent! I'll be in touch soon.</div>}
+                            {contactError && <div role="alert" className="text-red-400 text-center text-sm font-bold">{contactError}</div>}
                         </form>
 
                         <div className="mt-12">
@@ -869,11 +855,11 @@ export const ContactGuestbookSection: React.FC = () => {
                                 <span className="text-white font-bold text-sm tracking-tight">Connect With Me</span>
                             </div>
                             <div className="flex gap-4">
-                                {home.emailAddress && <a href={`mailto:${home.emailAddress}`} className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Mail size={20}/></a>}
-                                {home.githubUrl && <a href={home.githubUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Github size={20}/></a>}
-                                {home.linkedinUrl && <a href={home.linkedinUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Linkedin size={20}/></a>}
-                                {home.htbUrl && <a href={home.htbUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Shield size={20}/></a>}
-                                {home.thmUrl && <a href={home.thmUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Terminal size={20}/></a>}
+                                {home.emailAddress && <a aria-label="Email" href={`mailto:${home.emailAddress}`} className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Mail size={20}/></a>}
+                                {home.githubUrl && <a aria-label="GitHub" href={home.githubUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Github size={20}/></a>}
+                                {home.linkedinUrl && <a aria-label="LinkedIn" href={home.linkedinUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Linkedin size={20}/></a>}
+                                {home.htbUrl && <a aria-label="Hack The Box" href={home.htbUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Shield size={20}/></a>}
+                                {home.thmUrl && <a aria-label="TryHackMe" href={home.thmUrl} target="_blank" rel="noreferrer" className="w-12 h-12 rounded-2xl bg-[#18181b] border border-[#27272a] flex items-center justify-center text-gray-400 hover:text-white hover:border-purple-500 transition-all"><Terminal size={20}/></a>}
                             </div>
                         </div>
                     </div>

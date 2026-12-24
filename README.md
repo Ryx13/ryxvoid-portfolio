@@ -12,8 +12,8 @@ is a content change, not a code change.
 - **Tailwind CSS**, **GSAP** (scroll-triggered animations) and **OGL** (WebGL
   background effects)
 - **Netlify Functions** (serverless, Node) for every operation that touches a secret
-- **JSONBin.io** as the content store (projects, certificates, blog posts, guestbook
-  messages)
+- **JSONBin.io** as the content store (projects, certificates, blog posts)
+- **Netlify Blobs** for backups, contact messages, visitor counts and security state
 - **ImgBB** for image hosting (project screenshots, blog images)
 - **EmailJS** for the contact form
 - Deployed on **Netlify**
@@ -29,114 +29,73 @@ moves every one of those calls behind a Netlify Function instead:
 Browser  →  /api/*  (same-origin)  →  Netlify Function  →  JSONBin / ImgBB / EmailJS
 ```
 
-The browser never sees the JSONBin key or the ImgBB key — those exist only as
-server-side environment variables the functions read at runtime. `config.ts` documents
-this explicitly and is the one place client-side env vars are allowed to live,
-specifically so it's obvious at a glance what's safe to expose and what isn't:
-
-```ts
-// IMPORTANT: Nothing in this file is secret. Any variable read via
-// import.meta.env.VITE_* is bundled directly into the JS shipped to
-// every visitor's browser — so real secrets are NEVER kept here.
-```
+The browser never sees any key. They exist only as server-side environment variables
+the functions read at runtime.
 
 `netlify.toml` redirects `/api/data` → `/.netlify/functions/data-get`, `/api/contact`
 → `/.netlify/functions/contact-submit`, and so on, rather than the browser calling the
 Netlify function paths directly — keeping every request under `/api/*` keeps it
 same-origin, which matters for cookie-based logic used elsewhere on the site.
 
-## Security headers
+## Security
 
-`netlify.toml` sets a full header set on every route: a Content Security Policy scoped
-to only the origins actually used (`self` plus EmailJS, since that's the one service
-still called directly from the browser with a public, rate-limited key), HSTS,
-`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and a locked-down
-`Permissions-Policy` disabling camera/mic/geolocation/payment access the site never
-needs.
+- **Login**: scrypt-hashed password, then a one-time code (TOTP, RFC 6238) or a backup
+  code. Each code works once. Attempts are limited per network and overall, and
+  previously used devices skip the overall limit so an attacker can't lock the owner out.
+- **Sessions**: signed, 2 hours, in `__Host-` cookies that are HttpOnly, Secure and
+  SameSite=Strict. Logging out ends the session on the server as well.
+- **Alerts**: an email on a new device, a lockout, or a right password with a wrong code.
+- **Content**: links are checked on save, drafts and messages never reach visitors, and
+  messages are stored apart from content.
+- **Headers**: a CSP with no inline script, HSTS, framing blocked. They are set in
+  `netlify.toml` for files and `netlify/functions/_lib/headers.mjs` for share pages.
 
-```
-Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline';
-  style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ...
-  connect-src 'self' https://api.emailjs.com; object-src 'none'; frame-ancestors 'none';"
-```
+## Content safety
+
+Storage holds all content in one record, so every write must start from a successful
+read. A failed read stops the save. Before each save the previous content is kept as a
+backup (the last 60), which the admin panel can restore. A save from an out-of-date tab
+is refused.
 
 ## Structure
 
 ```
-ryxvoid-portfolio/
-├── App.tsx                    # Root component — routing between sections
-├── config.ts                   # Client-safe config only (see note above)
-├── types.ts                     # Shared TypeScript types (Project, ContentBlock, etc.)
-├── components/
-│   ├── Layout.tsx                # Navbar / page chrome
-│   ├── Pages.tsx                  # Home, About, Skills/Education, Contact/Guestbook sections
-│   ├── Showcase.tsx                # Projects / certificates / blog — shared card + detail-view renderer
-│   ├── DataContext.tsx              # Fetches/caches site content from /api/data
-│   ├── Terminal.tsx                  # Hidden interactive terminal easter egg
-│   ├── ProfileCard.tsx, SpotlightCard.tsx, StarBorder.tsx   # Reusable UI primitives
-│   └── Backgrounds.tsx, Threads.tsx, LightPillar.tsx, Magnet.tsx  # OGL/WebGL/GSAP visual effects
-├── netlify/
-│   └── functions/
-│       ├── data-get.mjs, data-save.mjs           # Read/write site content (JSONBin)
-│       ├── messages-get.mjs, contact-submit.mjs    # Guestbook / contact form
-│       └── upload-image.mjs                          # Proxies image uploads to ImgBB
-└── netlify.toml                  # Redirects, security headers, build config
+App.tsx                     Page shell, intro, item addresses
+components/                 Public site
+components/admin/           Admin panel, loaded only after login
+shared/item-path.mjs        Address of each project, certificate and post
+netlify/functions/          API endpoints
+netlify/functions/_lib/     Login, storage, validation, email, headers
+scripts/                    hash-password, setup-2fa
+tests/                      Security tests, and a local copy on fake data
 ```
-
-### Content model
-
-Projects, certificates, and blog posts all share one shape (`Project` in `types.ts`)
-with a `category` field distinguishing them, and a `contentBlocks` array (paragraph,
-heading, image, code, etc.) that `Showcase.tsx` renders generically for both project
-case-studies and blog articles. The same detail-view component handles an HTB writeup
-and a project case study identically — the only difference is which content blocks are
-in the array.
 
 ## Local development
 
 ```bash
-git clone https://github.com/Ryx13/ryxvoid-portfolio.git
-cd ryxvoid-portfolio
 npm install
+npm test                          # security and data-loss tests
+npm run build && npm run local    # whole site on fake data, http://localhost:4321
 ```
 
-Client-side env (`.env` — only the EmailJS public key, per the note above):
-
-```bash
-VITE_EMAILJS_PUBLIC_KEY=...
-VITE_EMAILJS_TEMPLATE_ID=...
-VITE_EMAILJS_SERVICE_ID=...
-```
-
-The Netlify Functions need their own environment variables, which only make sense in a
-Netlify context (they read `process.env` at runtime). To run the full stack locally,
-including working `/api/*` calls:
-
-```bash
-npm install -g netlify-cli
-netlify dev
-```
-
-Set these in the Netlify site dashboard (Site settings → Environment variables) or in
-a local `.env` picked up by `netlify dev`:
-
-```bash
-JSONBIN_BIN_ID=...
-JSONBIN_ACCESS_KEY=...
-IMGBB_API_KEY=...
-```
-
-Without `netlify dev`, `npm run dev` (plain Vite) still serves the public site fine —
-you just won't have working `/api/*` calls locally.
+The local copy never touches the real content. Its login is `demo` / `demo-password`.
 
 ## Deployment
 
-The site deploys to Netlify directly from this repo (`netlify.toml` defines the build:
-`npm run build`, publish `dist`, functions directory `netlify/functions`). Push to the
-connected branch and Netlify handles the build, function bundling (`esbuild`), and
-header/redirect application automatically. The only manual step post-deploy is setting
-the environment variables above in the Netlify dashboard — none of them are ever
-committed to the repo.
+Netlify builds from `main` (`netlify.toml`). Set these in the Netlify dashboard, never
+in git:
+
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` | Login. Create the hash with `npm run hash-password "..."` |
+| `ADMIN_TOTP_SECRET`, `ADMIN_BACKUP_CODE_HASHES` | Second login step. Create both with `npm run setup-2fa` |
+| `SESSION_SECRET` | `openssl rand -hex 32` |
+| `JSONBIN_BIN_ID`, `JSONBIN_ACCESS_KEY` | Content storage |
+| `IMGBB_API_KEY` | Image uploads |
+| `EMAILJS_PUBLIC_KEY`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_SERVICE_ID` | Contact messages and alerts. The older `VITE_EMAILJS_*` names also work |
+| `EMAILJS_PRIVATE_KEY` | Only if EmailJS is set to require it |
+
+EmailJS must allow the API for non-browser applications (Account > Security).
 
 ## Author
 

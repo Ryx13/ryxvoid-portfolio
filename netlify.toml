@@ -3,6 +3,9 @@
   publish = "dist"
   functions = "netlify/functions"
 
+[build.environment]
+  NODE_VERSION = "22"
+
 [functions]
   node_bundler = "esbuild"
 
@@ -32,7 +35,7 @@
   status = 200
 [[redirects]]
   from = "/api/messages"
-  to = "/.netlify/functions/messages-get"
+  to = "/.netlify/functions/messages"
   status = 200
 [[redirects]]
   from = "/api/contact"
@@ -51,27 +54,39 @@
   to = "/.netlify/functions/security-revoke"
   status = 200
 
-# Security headers applied to ALL routes
+[[redirects]]
+  from = "/api/admin/content"
+  to = "/.netlify/functions/admin-content"
+  status = 200
+[[redirects]]
+  from = "/api/backups"
+  to = "/.netlify/functions/backups"
+  status = 200
+[[redirects]]
+  from = "/api/stats"
+  to = "/.netlify/functions/stats"
+  status = 200
+[[redirects]]
+  from = "/api/visit"
+  to = "/.netlify/functions/visit"
+  status = 200
+[[redirects]]
+  from = "/api/security/test-email"
+  to = "/.netlify/functions/security-test-email"
+  status = 200
+
+# Security headers for every file. Keep in step with
+# netlify/functions/_lib/headers.mjs (npm test checks this).
 [[headers]]
   for = "/*"
   [headers.values]
-    # Prevent clickjacking
     X-Frame-Options = "DENY"
-    # Prevent MIME sniffing
     X-Content-Type-Options = "nosniff"
-    # Enable XSS protection in older browsers
-    X-XSS-Protection = "1; mode=block"
-    # Only send referrer on same origin
     Referrer-Policy = "strict-origin-when-cross-origin"
-    # Permissions policy - lock down browser features
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    # Content Security Policy
-    # Note: JSONBin and ImgBB are no longer called from the browser — those
-    # secrets now live only in Netlify Functions — so they're dropped from
-    # connect-src. EmailJS stays because the contact form calls it directly
-    # with its public (non-secret) key.
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' https://api.emailjs.com; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none';"
-    # HTTPS strict transport (Netlify handles HTTPS, this reinforces it)
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-site"
+    Content-Security-Policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
 
 # Cache static assets aggressively

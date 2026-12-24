@@ -1,11 +1,11 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Project, HomeData, AboutData, Skill, EducationItem, ServiceItem, ExperienceItem, Comment, Message, Achievement } from '../types';
+import { Project, HomeData, AboutData, Skill, EducationItem, ServiceItem, ExperienceItem, Achievement } from '../types';
 
 // ============================================================
 // DEFAULT CONTENT — Ryan Dube's real portfolio data
-// Edit here directly, OR use the Admin panel (which saves to JSONBin).
-// The site loads these instantly — no API call on page load.
+// Only shown if live content can't be loaded. The real content is edited in
+// the admin panel and stored in JSONBin, so change it there, not here.
 // ============================================================
 
 const INITIAL_HOME: HomeData = {
@@ -408,187 +408,73 @@ if __name__ == "__main__":
 ];
 
 interface DataContextType {
-  loading: boolean;
-  saveToCloud: (overrides?: any) => Promise<boolean>;
+  loading: boolean; // true until live content has arrived (or clearly isn't coming)
   home: HomeData;
-  setHome: (data: HomeData) => void;
   about: AboutData;
-  setAbout: (data: AboutData) => void;
   skills: Skill[];
-  addSkill: (skill: Skill) => void;
-  removeSkill: (id: string) => void;
-  updateSkill: (skill: Skill) => void;
   education: EducationItem[];
-  addEducation: (item: EducationItem) => void;
-  removeEducation: (id: string) => void;
-  updateEducation: (item: EducationItem) => void;
   experience: ExperienceItem[];
-  addExperience: (item: ExperienceItem) => void;
-  removeExperience: (id: string) => void;
-  updateExperience: (item: ExperienceItem) => void;
   services: ServiceItem[];
-  addService: (service: ServiceItem) => void;
-  removeService: (id: string) => void;
-  updateService: (service: ServiceItem) => void;
   achievements: Achievement[];
-  addAchievement: (item: Achievement) => void;
-  removeAchievement: (id: string) => void;
-  updateAchievement: (item: Achievement) => void;
+  items: Project[];
   projects: Project[];
   certificates: Project[];
   blogs: Project[];
-  addItem: (item: Project) => void;
-  removeItem: (id: string) => void;
-  updateItem: (item: Project) => void;
-  // Comments removed — contact form only
-  messages: Message[];
-  loadMessages: () => Promise<void>;
-  submitContactMessage: (message: { name: string; email: string; message: string; service?: string }) => Promise<boolean>;
-  removeMessage: (id: string) => void;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
+const DEFAULTS = {
+  home: INITIAL_HOME,
+  about: INITIAL_ABOUT,
+  skills: INITIAL_SKILLS,
+  education: INITIAL_EDUCATION,
+  experience: INITIAL_EXPERIENCE,
+  services: INITIAL_SERVICES,
+  achievements: INITIAL_ACHIEVEMENTS,
+  items: INITIAL_ITEMS,
+};
+
+const MAX_WAIT_MS = 4000;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Public pages only ever READ content here. Editing lives in components/admin,
+// which loads its own copy, so nothing on the public site can overwrite content.
 export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Start loading=false — content is static defaults, no blocking network call
-  const [loading, setLoading] = useState(false);
-  const [home, setHome] = useState<HomeData>(INITIAL_HOME);
-  const [about, setAbout] = useState<AboutData>(INITIAL_ABOUT);
-  const [skills, setSkills] = useState<Skill[]>(INITIAL_SKILLS);
-  const [education, setEducation] = useState<EducationItem[]>(INITIAL_EDUCATION);
-  const [experience, setExperience] = useState<ExperienceItem[]>(INITIAL_EXPERIENCE);
-  const [services, setServices] = useState<ServiceItem[]>(INITIAL_SERVICES);
-  const [achievements, setAchievements] = useState<Achievement[]>(INITIAL_ACHIEVEMENTS);
-  const [items, setItems] = useState<Project[]>(INITIAL_ITEMS);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [content, setContent] = useState(DEFAULTS);
+  const [loading, setLoading] = useState(true);
 
-  const projects = items.filter(i => i.category === 'project');
-  const certificates = items.filter(i => i.category === 'certificate');
-  const blogs = items.filter(i => i.category === 'blog');
-
-  // Load published content via the public /api/data proxy. The serverless
-  // function holds the real JSONBin key and strips the private `messages`
-  // inbox before this ever reaches the browser — see netlify/functions/data-get.mjs.
   useEffect(() => {
-    const fetchData = async (retryCount = 0) => {
-      try {
-        const response = await fetch('/api/data', { method: 'GET' });
-
-        if (response.ok) {
-          const data = await response.json();
-          const record = data.record;
-          if (record) {
-            if (record.home) setHome(record.home);
-            if (record.about) setAbout(record.about);
-            if (record.skills) setSkills(record.skills);
-            if (record.education) setEducation(record.education);
-            if (record.experience) setExperience(record.experience);
-            if (record.services) setServices(record.services);
-            if (record.achievements) setAchievements(record.achievements);
-            if (record.items) setItems(record.items);
+    let stopped = false;
+    const giveUpWaiting = setTimeout(() => setLoading(false), MAX_WAIT_MS);
+    (async () => {
+      for (let attempt = 0; attempt < 3 && !stopped; attempt++) {
+        try {
+          const response = await fetch('/api/data');
+          const { record } = await response.json();
+          if (response.ok && record && !stopped) {
+            setContent((current) => ({ ...current, ...record }));
+            break;
           }
-        } else if (retryCount < 2) {
-          setTimeout(() => fetchData(retryCount + 1), 2000);
+        } catch {
+          // try again below
         }
-      } catch (err) {
-        if (retryCount < 2) setTimeout(() => fetchData(retryCount + 1), 2000);
+        await wait(1500);
       }
-    };
-
-    fetchData();
+      if (!stopped) setLoading(false);
+    })();
+    return () => { stopped = true; clearTimeout(giveUpWaiting); };
   }, []);
 
-  // Admin-only: pulls the private message inbox once authenticated.
-  const loadMessages = async (): Promise<void> => {
-    try {
-      const response = await fetch('/api/messages', { method: 'GET' });
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data.messages)) setMessages(data.messages);
-      }
-    } catch {
-      // ignore — admin panel will just show an empty inbox until retried
-    }
-  };
-
-  const saveToCloud = async (overrides: any = {}): Promise<boolean> => {
-    const fullState = { home, about, skills, education, experience, services, achievements, items, ...overrides };
-    try {
-      const response = await fetch('/api/data/save', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(fullState),
-      });
-      return response.ok;
-    } catch (err) {
-      return false;
-    }
-  };
-
-  const updateHome = (data: HomeData) => { setHome(data); saveToCloud({ home: data }).catch(() => {}); };
-  const updateAbout = (data: AboutData) => { setAbout(data); saveToCloud({ about: data }).catch(() => {}); };
-
-  const addSkill = (skill: Skill) => { setSkills(prev => { const n = [...prev, skill]; saveToCloud({ skills: n }).catch(() => {}); return n; }); };
-  const removeSkill = (id: string) => { setSkills(prev => { const n = prev.filter(s => s.id !== id); saveToCloud({ skills: n }).catch(() => {}); return n; }); };
-  const updateSkill = (u: Skill) => { setSkills(prev => { const n = prev.map(s => s.id === u.id ? u : s); saveToCloud({ skills: n }).catch(() => {}); return n; }); };
-
-  const addEducation = (item: EducationItem) => { setEducation(prev => { const n = [...prev, item]; saveToCloud({ education: n }).catch(() => {}); return n; }); };
-  const removeEducation = (id: string) => { setEducation(prev => { const n = prev.filter(e => e.id !== id); saveToCloud({ education: n }).catch(() => {}); return n; }); };
-  const updateEducation = (u: EducationItem) => { setEducation(prev => { const n = prev.map(e => e.id === u.id ? u : e); saveToCloud({ education: n }).catch(() => {}); return n; }); };
-
-  const addExperience = (item: ExperienceItem) => { setExperience(prev => { const n = [...prev, item]; saveToCloud({ experience: n }).catch(() => {}); return n; }); };
-  const removeExperience = (id: string) => { setExperience(prev => { const n = prev.filter(e => e.id !== id); saveToCloud({ experience: n }).catch(() => {}); return n; }); };
-  const updateExperience = (u: ExperienceItem) => { setExperience(prev => { const n = prev.map(e => e.id === u.id ? u : e); saveToCloud({ experience: n }).catch(() => {}); return n; }); };
-
-  const addService = (service: ServiceItem) => { setServices(prev => { const n = [...prev, service]; saveToCloud({ services: n }).catch(() => {}); return n; }); };
-  const removeService = (id: string) => { setServices(prev => { const n = prev.filter(s => s.id !== id); saveToCloud({ services: n }).catch(() => {}); return n; }); };
-  const updateService = (u: ServiceItem) => { setServices(prev => { const n = prev.map(s => s.id === u.id ? u : s); saveToCloud({ services: n }).catch(() => {}); return n; }); };
-
-  const addAchievement = (item: Achievement) => { setAchievements(prev => { const n = [item, ...prev]; saveToCloud({ achievements: n }).catch(() => {}); return n; }); };
-  const removeAchievement = (id: string) => { setAchievements(prev => { const n = prev.filter(a => a.id !== id); saveToCloud({ achievements: n }).catch(() => {}); return n; }); };
-  const updateAchievement = (u: Achievement) => { setAchievements(prev => { const n = prev.map(a => a.id === u.id ? u : a); saveToCloud({ achievements: n }).catch(() => {}); return n; }); };
-
-  const addItem = (item: Project) => { setItems(prev => { const n = [...prev, item]; saveToCloud({ items: n }).catch(() => {}); return n; }); };
-  const removeItem = (id: string) => { setItems(prev => { const n = prev.filter(i => i.id !== id); saveToCloud({ items: n }).catch(() => {}); return n; }); };
-  const updateItem = (u: Project) => { setItems(prev => { const n = prev.map(i => i.id === u.id ? u : i); saveToCloud({ items: n }).catch(() => {}); return n; }); };
-
-  // Public visitors submit via the rate-limited /api/contact function, which
-  // validates + stores the message server-side. We don't hold visitor
-  // messages in local state at all (the public bundle never sees the inbox).
-  const submitContactMessage = async (message: { name: string; email: string; message: string; service?: string }): Promise<boolean> => {
-    try {
-      const response = await fetch('/api/contact', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...message, website: '' }), // `website` is an honeypot field, always sent empty
-      });
-      return response.ok;
-    } catch {
-      return false;
-    }
-  };
-
-  // Admin-only: deleting a message from the inbox.
-  const removeMessage = (id: string) => {
-    setMessages(prev => {
-      const n = prev.filter(m => m.id !== id);
-      saveToCloud({ messages: n }).catch(() => {});
-      return n;
-    });
-  };
+  const byCategory = (category: Project['category']) => content.items.filter((i) => i.category === category);
 
   return (
     <DataContext.Provider value={{
-      loading, saveToCloud,
-      home, setHome: updateHome,
-      about, setAbout: updateAbout,
-      skills, addSkill, removeSkill, updateSkill,
-      education, addEducation, removeEducation, updateEducation,
-      experience, addExperience, removeExperience, updateExperience,
-      services, addService, removeService, updateService,
-      achievements, addAchievement, removeAchievement, updateAchievement,
-      projects, certificates, blogs, addItem, removeItem, updateItem,
-      messages, loadMessages, submitContactMessage, removeMessage,
+      loading,
+      ...content,
+      projects: byCategory('project'),
+      certificates: byCategory('certificate'),
+      blogs: byCategory('blog'),
     }}>
       {children}
     </DataContext.Provider>

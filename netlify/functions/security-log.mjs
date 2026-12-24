@@ -1,12 +1,19 @@
-import { json, requireAuth } from './_lib/session.mjs';
-import { getLoginLog, getSessionVersion } from './_lib/security-store.mjs';
+import { endpoint, json, secretIsStrong } from './_lib/session.mjs';
+import { getEventLog } from './_lib/security-store.mjs';
+import { twoFactorEnabled, backupCodesLeft } from './_lib/two-factor.mjs';
+import { emailConfigured, lastEmail } from './_lib/email.mjs';
 
-export default async (request) => {
-  if (request.method !== 'GET') return json(405, { error: 'Method not allowed' });
-
-  const session = await requireAuth(request);
-  if (!session) return json(401, { error: 'Unauthorized' });
-
-  const [log, sessionVersion] = await Promise.all([getLoginLog(), getSessionVersion()]);
-  return json(200, { log, sessionVersion }, { 'Cache-Control': 'no-store' });
-};
+export default endpoint({ methods: ['GET'] }, async ({ session }) => {
+  const [log, codes, email] = await Promise.all([getEventLog(), backupCodesLeft(), lastEmail()]);
+  return json(200, {
+    log,
+    expiresAt: session.exp,
+    checks: {
+      twoFactor: twoFactorEnabled(),
+      backupCodesLeft: codes,
+      strongSecret: secretIsStrong(),
+      emailConfigured: emailConfigured(),
+      lastEmail: email,
+    },
+  });
+});

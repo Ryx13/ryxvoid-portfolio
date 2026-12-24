@@ -1,0 +1,43 @@
+// Serves /project/…, /certificate/… and /blog/… with the right title, summary
+// and image, so links look good on LinkedIn, WhatsApp and Google.
+import { getPublicContent } from './_lib/content-store.mjs';
+import { findByPath } from '../../shared/item-path.mjs';
+import { isSafeUrl } from './_lib/validate.mjs';
+import { SECURITY_HEADERS } from './_lib/headers.mjs';
+
+export const config = { path: ['/project/*', '/certificate/*', '/blog/*'], preferStatic: true };
+
+const escapeHtml = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export function withMeta(html, item, url) {
+  const title = escapeHtml(`${item.title} | Ryan Dube`);
+  const text = escapeHtml((item.description || '').slice(0, 200));
+  const image = isSafeUrl(item.thumbnailUrl) && item.thumbnailUrl ? escapeHtml(new URL(item.thumbnailUrl, url).href) : '';
+  const set = (page, pattern, value) => page.replace(pattern, (_, before, after) => before + value + after);
+  let page = html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`);
+  for (const [key, value] of [
+    ['name="description"', text], ['property="og:title"', title], ['property="og:description"', text],
+    ['property="og:url"', escapeHtml(url)], ['property="og:type"', 'article'],
+    ...(image ? [['property="og:image"', image]] : []),
+  ]) page = set(page, new RegExp(`(<meta ${key} content=")[^"]*(")`), value);
+  return set(page, /(<link rel="canonical" href=")[^"]*(")/, escapeHtml(url));
+}
+
+export default async (request) => {
+  const url = new URL(request.url);
+  const [, kind, slug = ''] = url.pathname.split('/');
+  const res = await fetch(new URL('/index.html', url.origin));
+  let html = await res.text();
+  let status = 200;
+  try {
+    const { items = [] } = await getPublicContent();
+    const item = findByPath(url.pathname, items);
+    if (item) html = withMeta(html, item, `${url.origin}/${kind}/${slug}`);
+    else status = 404;
+  } catch { /* still serve the page; it retries loading the content itself */ }
+  return new Response(html, {
+    status,
+    headers: { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, must-revalidate' },
+  });
+};

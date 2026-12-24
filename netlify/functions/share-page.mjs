@@ -5,7 +5,8 @@ import { findByPath } from '../../shared/item-path.mjs';
 import { isSafeUrl } from './_lib/validate.mjs';
 import { SECURITY_HEADERS } from './_lib/headers.mjs';
 
-export const config = { path: ['/project/*', '/certificate/*', '/blog/*'], preferStatic: true };
+// No preferStatic here: on Netlify the /* rule counts as static and would win.
+export const config = { path: ['/project/*', '/certificate/*', '/blog/*'] };
 
 const escapeHtml = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

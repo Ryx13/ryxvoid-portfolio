@@ -127,6 +127,17 @@ interface ThreadsProps extends React.HTMLAttributes<HTMLDivElement> {
     enableMouseInteraction?: boolean;
 }
 
+// Drawn by the processor instead of a graphics card, this background freezes the
+// page for seconds (some work laptops and remote desktops), so skip it there.
+function hasGraphicsCard() {
+  const gl = document.createElement('canvas').getContext('webgl', { failIfMajorPerformanceCaveat: true });
+  if (!gl) return false;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
 const Threads: React.FC<ThreadsProps> = ({ uColor = [1, 1, 1], amplitude = 1, distance = 0, enableMouseInteraction = false, ...rest }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const animationFrameId = useRef<number | null>(null);
@@ -135,6 +146,7 @@ const Threads: React.FC<ThreadsProps> = ({ uColor = [1, 1, 1], amplitude = 1, di
     if (!containerRef.current) return;
     const container = containerRef.current;
 
+    if (!hasGraphicsCard()) return; // decoration only; see below
     const renderer = new Renderer({ alpha: true });
     const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
@@ -164,8 +176,8 @@ const Threads: React.FC<ThreadsProps> = ({ uColor = [1, 1, 1], amplitude = 1, di
       if (!container) return;
       const { clientWidth, clientHeight } = container;
       renderer.setSize(clientWidth, clientHeight);
-      program.uniforms.iResolution.value.r = clientWidth;
-      program.uniforms.iResolution.value.g = clientHeight;
+      program.uniforms.iResolution.value.r = gl.canvas.width;
+      program.uniforms.iResolution.value.g = gl.canvas.height;
       program.uniforms.iResolution.value.b = clientWidth / clientHeight;
     }
     window.addEventListener('resize', resize);
@@ -189,7 +201,31 @@ const Threads: React.FC<ThreadsProps> = ({ uColor = [1, 1, 1], amplitude = 1, di
       container.addEventListener('mouseleave', handleMouseLeave);
     }
 
+    // Draw only while visible, and back off on slow devices: first at half the
+    // resolution, then stop on a still frame.
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let visible = true;
+    let lastFrame = 0;
+    let slowFrames = 0;
+    let frames = 0;
+    const next = () => { animationFrameId.current = visible && !still ? requestAnimationFrame(update) : null; };
+    const observer = new IntersectionObserver(([entry]) => {
+      const was = visible;
+      visible = entry.isIntersecting;
+      lastFrame = 0;
+      if (visible && !was) next();
+    });
+    observer.observe(container);
+
     function update(t: number) {
+      if (lastFrame && t - lastFrame > 60) slowFrames++;
+      lastFrame = t;
+      if (++frames === 12) {
+        const slow = slowFrames > 6;
+        frames = slowFrames = 0;
+        if (slow && renderer.dpr <= 0.5) { observer.disconnect(); return; }
+        if (slow) { renderer.dpr = 0.5; resize(); }
+      }
       if (enableMouseInteraction) {
         const smoothing = 0.05;
         currentMouse[0] += smoothing * (targetMouse[0] - currentMouse[0]);
@@ -203,12 +239,13 @@ const Threads: React.FC<ThreadsProps> = ({ uColor = [1, 1, 1], amplitude = 1, di
       program.uniforms.iTime.value = t * 0.001;
 
       renderer.render({ scene: mesh });
-      animationFrameId.current = requestAnimationFrame(update);
+      next();
     }
     animationFrameId.current = requestAnimationFrame(update);
 
     return () => {
       if (animationFrameId.current) cancelAnimationFrame(animationFrameId.current);
+      observer.disconnect();
       window.removeEventListener('resize', resize);
 
       if (enableMouseInteraction && container) {

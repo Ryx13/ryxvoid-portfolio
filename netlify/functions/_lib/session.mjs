@@ -1,121 +1,139 @@
 // ============================================================
-// Session helpers — signed, stateless session tokens (HMAC-SHA256)
-// carried in an HttpOnly cookie. No secrets ever reach the browser.
+// Session helpers: signed session tokens (HMAC-SHA256) carried in an
+// HttpOnly cookie. No secrets ever reach the browser.
 // ============================================================
 import crypto from 'node:crypto';
+import { getSessionVersion, sessionEnded } from './security-store.mjs';
 
-const COOKIE_NAME = 'admin_session';
-const SESSION_TTL_SECONDS = 2 * 60 * 60; // 2 hours
+// The __Host- prefix makes browsers refuse the cookie unless it is Secure,
+// for the whole site, and set by this exact host (not a subdomain).
+const SESSION_COOKIE = '__Host-admin_session';
+const DEVICE_COOKIE = '__Host-admin_device';
+const SESSION_SECONDS = 2 * 60 * 60;
+const DEVICE_SECONDS = 180 * 24 * 60 * 60;
 
-function b64url(input) {
-  return Buffer.from(input).toString('base64url');
+export function secretIsStrong() {
+  return (process.env.SESSION_SECRET || '').length >= 32;
 }
 
-function getSecret() {
+export const canSign = () => (process.env.SESSION_SECRET || '').length >= 16;
+
+function sign(purpose, payload) {
   const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error('SESSION_SECRET is not configured');
-  }
-  return secret;
+  if (!canSign()) throw new Error('SESSION_SECRET is not configured');
+  return crypto.createHmac('sha256', secret).update(`${purpose}.${payload}`).digest('base64url');
 }
 
-function sign(payloadB64) {
-  return crypto.createHmac('sha256', getSecret()).update(payloadB64).digest('base64url');
+function createToken(purpose, data, seconds) {
+  const exp = Math.floor(Date.now() / 1000) + seconds;
+  const payload = Buffer.from(JSON.stringify({ ...data, exp })).toString('base64url');
+  return { token: `${payload}.${sign(purpose, payload)}`, exp };
 }
 
-// sessionVersion lets the "log out everywhere" action invalidate every
-// previously issued token instantly, without needing a session DB.
-export function createSessionToken(username, sessionVersion) {
-  const payload = {
-    u: username,
-    v: sessionVersion,
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
-  };
-  const payloadB64 = b64url(JSON.stringify(payload));
-  const sig = sign(payloadB64);
-  return { token: `${payloadB64}.${sig}`, expiresAt: payload.exp };
-}
-
-export function verifySessionToken(token, currentSessionVersion) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const [payloadB64, sig] = token.split('.');
-  const expectedSig = sign(payloadB64);
-
-  const sigBuf = Buffer.from(sig || '', 'base64url');
-  const expectedBuf = Buffer.from(expectedSig, 'base64url');
-  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
-    return null;
-  }
-
-  let payload;
+function readToken(purpose, token) {
+  if (typeof token !== 'string') return null;
+  const [payload, signature = '', extra] = token.split('.');
+  if (!payload || extra !== undefined) return null;
+  const given = Buffer.from(signature);
+  const expected = Buffer.from(sign(purpose, payload));
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
   try {
-    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return data.exp > Date.now() / 1000 ? data : null;
   } catch {
     return null;
   }
-
-  if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-  if (typeof currentSessionVersion === 'number' && payload.v !== currentSessionVersion) return null; // revoked
-
-  return payload;
 }
 
-export function buildSessionCookie(token, maxAgeSeconds = SESSION_TTL_SECONDS) {
-  return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+const cookie = (name, value, seconds) =>
+  `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${seconds}`;
+
+export async function startSession(username) {
+  const v = await getSessionVersion();
+  const session = createToken('session', { u: username, v, id: crypto.randomUUID() }, SESSION_SECONDS);
+  const device = createToken('device', { v }, DEVICE_SECONDS);
+  return {
+    expiresAt: session.exp,
+    cookies: [cookie(SESSION_COOKIE, session.token, SESSION_SECONDS), cookie(DEVICE_COOKIE, device.token, DEVICE_SECONDS)],
+  };
 }
 
-export function buildClearCookie() {
-  return `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
-}
+export const clearSessionCookie = () => cookie(SESSION_COOKIE, '', 0);
 
-export function getCookie(request, name = COOKIE_NAME) {
-  const header = request.headers.get('cookie') || '';
-  const parts = header.split(';').map((p) => p.trim());
-  for (const part of parts) {
-    const eq = part.indexOf('=');
-    if (eq === -1) continue;
-    if (part.slice(0, eq) === name) return decodeURIComponent(part.slice(eq + 1));
+function getCookie(request, name) {
+  for (const part of (request.headers.get('cookie') || '').split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return value.join('=');
   }
   return null;
 }
 
-// Same-origin check for state-changing requests. Belt-and-braces alongside
-// SameSite=Strict cookies (which already stop the cookie being sent
-// cross-site) — rejects requests whose Origin header doesn't match.
+// Returns the session, or null if missing, expired, logged out or revoked.
+export async function requireAuth(request) {
+  const token = getCookie(request, SESSION_COOKIE);
+  if (!token) return null;
+  const session = readToken('session', token);
+  if (!session) return null;
+  if (session.v !== (await getSessionVersion()) || (await sessionEnded(session.id))) return null;
+  return session;
+}
+
+export async function isKnownDevice(request) {
+  const token = getCookie(request, DEVICE_COOKIE);
+  const device = token && readToken('device', token);
+  return Boolean(device && device.v === (await getSessionVersion()));
+}
+
+// Rejects changes sent from any other website. Backs up the SameSite cookie.
 export function isSameOrigin(request) {
   const origin = request.headers.get('origin');
-  if (!origin) return true; // same-origin fetches often omit Origin; SameSite cookie is the primary guard
+  if (!origin) return request.headers.get('sec-fetch-site') === 'same-origin';
   try {
-    const originHost = new URL(origin).host;
-    const siteHost = new URL(request.url).host;
-    return originHost === siteHost;
+    return new URL(origin).host === new URL(request.url).host;
   } catch {
     return false;
   }
 }
 
 export function clientIp(request, context) {
-  return (
-    context?.ip ||
-    request.headers.get('x-nf-client-connection-ip') ||
-    (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() ||
-    'unknown'
-  );
+  return context?.ip || request.headers.get('x-nf-client-connection-ip') || 'unknown';
 }
 
-export function json(status, body, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json', ...extraHeaders },
+export function json(status, body, { cookies = [], ...extra } = {}) {
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extra,
   });
+  cookies.forEach((c) => headers.append('Set-Cookie', c));
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
-// Import kept local (not at top) to avoid a circular import with security-store.
-export async function requireAuth(request) {
-  const { getSessionVersion } = await import('./security-store.mjs');
-  const token = getCookie(request);
-  const sessionVersion = await getSessionVersion();
-  const payload = verifySessionToken(token, sessionVersion);
-  return payload; // null if unauthenticated/expired/revoked
+// Wraps an endpoint with the checks every one of them needs.
+export function endpoint({ methods, auth = true }, handler) {
+  return async (request, context) => {
+    if (!methods.includes(request.method)) return json(405, { error: 'Method not allowed' });
+    if (request.method !== 'GET' && !isSameOrigin(request)) return json(403, { error: 'Forbidden' });
+    try {
+      const session = auth ? await requireAuth(request) : null;
+      if (auth && !session) return json(401, { error: 'Please log in again' });
+      return await handler({ request, session, ip: clientIp(request, context) });
+    } catch (err) {
+      if (err.status) return json(err.status, { error: err.message });
+      console.error(err);
+      return json(500, { error: 'Something went wrong on the server' });
+    }
+  };
+}
+
+export async function readBody(request, maxBytes = 64 * 1024) {
+  const raw = await request.text();
+  const fail = (status, message) => Object.assign(new Error(message), { status });
+  if (Buffer.byteLength(raw) > maxBytes) throw fail(413, 'That is too large');
+  try {
+    const body = JSON.parse(raw);
+    if (body && typeof body === 'object') return body;
+  } catch { /* handled below */ }
+  throw fail(400, 'Invalid request');
 }

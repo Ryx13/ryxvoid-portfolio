@@ -24,6 +24,8 @@ export interface Project {
   keyFeatures?: string[];
   // Add readTime for blog category
   readTime?: string;
+  // Drafts are only visible in the admin panel. Missing means published.
+  status?: 'draft' | 'published';
 }
 
 export interface TerminalLine {
@@ -104,21 +106,25 @@ export interface Achievement {
   date?: string;
 }
 
-export interface Comment {
-  id: string;
-  name: string;
-  message: string;
-  avatarUrl?: string;
-  date: string;
-}
-
 export interface Message {
   id: string;
   name: string;
   email: string;
-  service: string;
+  service?: string;
   message: string;
   date: string;
+}
+
+// Everything the admin panel edits
+export interface SiteContent {
+  home: HomeData;
+  about: AboutData;
+  skills: Skill[];
+  education: EducationItem[];
+  experience: ExperienceItem[];
+  services: ServiceItem[];
+  achievements: Achievement[];
+  items: Project[];
 }
 
 export const NAV_ITEMS = [

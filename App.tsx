@@ -1,28 +1,59 @@
 
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { TerminalModal } from './components/Terminal';
 import { Showcase, ProjectDetailView } from './components/Showcase';
 import { Workflow } from './components/Workflow';
-import { AdminPanel, AdminLogin } from './components/Admin';
+import { AdminLogin } from './components/AdminLogin';
 import { HomeSection, AboutSection, SkillsEducationSection, ContactGuestbookSection, AchievementsGallery } from './components/Pages';
 import { Navbar } from './components/Layout';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Project } from './types';
-import { Code, User, Github, Globe, LogOut, Shield, Linkedin, Instagram, Terminal as TerminalIcon } from 'lucide-react';
-import { useData } from './components/DataContext'; 
+import { Code, User, Github, Globe, Shield, Linkedin, Instagram, Terminal as TerminalIcon } from 'lucide-react';
+import { useData } from './components/DataContext';
+import { findByPath, itemPath } from './shared/item-path.mjs';
+
+// Loaded only after logging in, so visitors never download the admin panel.
+const AdminApp = lazy(() => import('./components/admin/AdminApp'));
 
 gsap.registerPlugin(ScrollTrigger);
 
+gsap.ticker.lagSmoothing(0); // keep to real time on slow devices, so the intro never drags
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reducedMotion) gsap.globalTimeline.timeScale(100); // jump to the end of every animation
+
+const isItemPage = () => window.location.pathname !== '/';
+
+// The intro plays once per visit, and never in the way of a shared link.
+const skipIntro = (() => {
+  try {
+    const seen = sessionStorage.getItem('intro-seen');
+    sessionStorage.setItem('intro-seen', '1');
+    return Boolean(seen) || isItemPage() || reducedMotion;
+  } catch {
+    return isItemPage() || reducedMotion;
+  }
+})();
+
+const countVisit = (page: string) => {
+  fetch('/api/visit', {
+    method: 'POST',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ page, referrer: document.referrer }),
+  }).catch(() => {});
+};
+
 // SocialIcon component
-const SocialIcon: React.FC<{ href: string; icon: React.ReactNode }> = ({ href, icon }) => (
-  <a href={href} target="_blank" rel="noreferrer" className="text-gray-500 hover:text-white transition-all duration-300 hover:-translate-y-1">
+const SocialIcon: React.FC<{ href: string; label: string; icon: React.ReactNode }> = ({ href, label, icon }) => (
+  <a href={href} aria-label={label} target="_blank" rel="noreferrer" className="text-gray-500 hover:text-white transition-all duration-300 hover:-translate-y-1">
     {icon}
   </a>
 );
 
 export default function App() {
-  const { home, loading: dataLoading, loadMessages } = useData(); 
+  const { home, items, loading: dataLoading } = useData();
   
   // Force scroll to top on mount to reset position on reload
   useLayoutEffect(() => {
@@ -33,79 +64,73 @@ export default function App() {
   }, []);
   
   // State to track animation phases
-  const [introFinished, setIntroFinished] = useState(false); // Intro animation done (progress bar full)
+  const [introFinished, setIntroFinished] = useState(skipIntro); // Intro animation done (progress bar full)
   const [appReady, setAppReady] = useState(false); // Data loaded AND intro done AND exit animation finished
 
   const [showTerminal, setShowTerminal] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
 
-  // On load, ask the server whether we already hold a valid session
-  // cookie (HttpOnly, so we can't just check it client-side). This lets
-  // a refresh keep an admin logged in without ever exposing a token to JS.
+  // Opening the home page with a live session goes back to the admin panel.
+  // "View site" in the panel adds ?site, so you can still see what visitors see.
   useEffect(() => {
+    if (isItemPage() || new URLSearchParams(window.location.search).has('site')) return;
     let cancelled = false;
     fetch('/api/auth/status')
       .then((res) => (res.ok ? res.json() : { authenticated: false }))
-      .then((data) => {
-        if (!cancelled && data.authenticated) setIsAdminLoggedIn(true);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setCheckingSession(false);
-      });
+      .then((data) => { if (!cancelled && data.authenticated) setIsAdminLoggedIn(true); })
+      .catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
-  // Pull the private message inbox only once we're actually authenticated.
-  useEffect(() => {
-    if (isAdminLoggedIn) loadMessages();
-  }, [isAdminLoggedIn]);
-  
   // Loading screen refs
   const welcomeScreenRef = useRef<HTMLDivElement>(null);
   // Ref for fixed social media buttons
   const fixedSocialsRef = useRef<HTMLDivElement>(null);
 
-  // 1. Initial Intro Animation (Entrance + Progress Bar)
+  // 1. Intro: under a second and a half, then the site.
   useEffect(() => {
-    const tl = gsap.timeline({
-      onComplete: () => setIntroFinished(true)
-    });
-
-    if (welcomeScreenRef.current) {
-        // Animate elements in
-        tl.fromTo(".welcome-icon", 
-            { y: 20, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.8, stagger: 0.2, ease: "back.out(1.7)" }
-        )
-        .fromTo(".welcome-text",
-            { y: 20, opacity: 0 },
-            { y: 0, opacity: 1, duration: 0.8, stagger: 0.1, ease: "power3.out" },
-            "-=0.4"
-        )
-        .to(".welcome-progress", {
-            width: "100%",
-            duration: 2.5, // Slightly faster base duration, waits for data anyway
-            ease: "power2.inOut"
-        }, "-=0.5");
-    }
+    if (skipIntro) return;
+    const tl = gsap.timeline({ onComplete: () => setIntroFinished(true) });
+    tl.fromTo('.welcome-icon', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, stagger: 0.06, ease: 'power3.out' })
+      .fromTo('.welcome-text', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.05, ease: 'power3.out' }, '-=0.25')
+      .to('.welcome-progress', { width: '100%', duration: 0.7, ease: 'power2.inOut' }, '-=0.3');
+    return () => { tl.kill(); };
   }, []);
 
-  // 2. Exit Animation (Triggers only when Intro is Done AND Data is Loaded)
+  // 2. Show the site once the intro is done and live content has arrived.
   useEffect(() => {
-    if (introFinished && !dataLoading && welcomeScreenRef.current) {
-        gsap.to(welcomeScreenRef.current, {
-            opacity: 0,
-            duration: 0.8,
-            delay: 0.2,
-            ease: "power2.inOut",
-            onComplete: () => setAppReady(true)
-        });
-    }
-  }, [introFinished, dataLoading]);
+    if (!introFinished || dataLoading || appReady) return;
+    const fade = gsap.to(welcomeScreenRef.current, { opacity: 0, duration: 0.3, onComplete: () => setAppReady(true) });
+    return () => { fade.kill(); };
+  }, [introFinished, dataLoading, appReady]);
+
+  // 3. Every project, certificate and post has its own address.
+  useEffect(() => {
+    if (!appReady) return;
+    const showFromAddress = () => setSelectedProject(findByPath(window.location.pathname, items));
+    showFromAddress();
+    window.addEventListener('popstate', showFromAddress);
+    return () => window.removeEventListener('popstate', showFromAddress);
+  }, [appReady, items]);
+
+  useEffect(() => {
+    document.title = selectedProject ? `${selectedProject.title} | Ryan Dube` : 'Ryan Dube | Offensive Security & Penetration Testing';
+  }, [selectedProject]);
+
+  useEffect(() => {
+    if (!appReady || isAdminLoggedIn) return;
+    countVisit(selectedProject ? `${selectedProject.category}:${selectedProject.id}` : 'home');
+  }, [appReady, isAdminLoggedIn, selectedProject?.id]);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element).closest?.('a[download]') && !isAdminLoggedIn) countVisit('cv');
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [isAdminLoggedIn]);
 
   // Prevent scrolling during loading
   useEffect(() => {
@@ -293,7 +318,7 @@ export default function App() {
     return () => {
       ScrollTrigger.getAll().forEach(t => t.kill());
     };
-  }, [appReady, isAdminLoggedIn]); // Depend on appReady instead of loading
+  }, [appReady, isAdminLoggedIn, home.titleLine1]); // the title is animated letter by letter
 
   // Handle ScrollTrigger refresh when modals close
   useEffect(() => {
@@ -312,7 +337,13 @@ export default function App() {
     setIsAdminLoggedIn(true);
   };
 
+  const openProject = (project: Project) => {
+    window.history.pushState(null, '', itemPath(project));
+    setSelectedProject(project);
+  };
+
   const handleCloseProject = () => {
+    if (isItemPage()) window.history.pushState(null, '', '/');
     setSelectedProject(null);
   };
 
@@ -324,7 +355,7 @@ export default function App() {
 
       {/* Loading Screen - Always rendered, hidden via opacity when done */}
       {!appReady && (
-        <div ref={welcomeScreenRef} className="fixed inset-0 bg-black flex flex-col items-center justify-center z-[60]">
+        <div ref={welcomeScreenRef} className={`fixed inset-0 bg-black flex flex-col items-center justify-center z-[60] ${skipIntro ? '[&>*]:hidden' : ''}`}>
             
             {/* Background Effects */}
             <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -350,12 +381,12 @@ export default function App() {
 
                 {/* Text */}
                 <div className="text-center mb-10 space-y-3">
-                    <h2 className="welcome-text text-3xl md:text-4xl font-bold text-white tracking-tight">
+                    <p className="welcome-text text-3xl md:text-4xl font-bold text-white tracking-tight">
                         Welcome To My
-                    </h2>
-                    <h1 className="welcome-text text-5xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 via-violet-400 to-blue-500 pb-4 tracking-tight drop-shadow-2xl">
+                    </p>
+                    <p className="welcome-text text-5xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-500 via-violet-400 to-blue-500 pb-4 tracking-tight drop-shadow-2xl">
                         Portfolio Website
-                    </h1>
+                    </p>
                 </div>
 
                 {/* URL Badge */}
@@ -379,32 +410,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Admin Panel */}
       {appReady && isAdminLoggedIn && (
-        <div className="fixed inset-0 z-[60] bg-[#020005] text-offwhite flex flex-col overflow-hidden">
-            {/* Admin Header */}
-            <div className="h-16 shrink-0 bg-[#0a0a0a] border-b border-white/5 flex items-center justify-between px-6 z-20 shadow-xl shadow-black/20">
-                <div className="flex items-center gap-3">
-                     <div className="w-8 h-8 bg-gradient-to-br from-purple-600 to-blue-600 rounded-lg flex items-center justify-center shadow-lg shadow-purple-900/30">
-                         <Shield size={16} className="text-white"/>
-                     </div>
-                     <span className="font-bold text-white text-lg tracking-tight">Admin<span className="text-purple-400">OS</span></span>
-                </div>
-                <button 
-                    onClick={() => { fetch('/api/auth/logout', { method: 'POST' }).catch(() => {}); setIsAdminLoggedIn(false); }} 
-                    className="flex items-center gap-2 px-4 py-2 bg-red-500/10 text-red-500 rounded-lg text-sm font-bold hover:bg-red-500 hover:text-white transition-all duration-300 border border-red-500/20"
-                >
-                    <LogOut size={16} /> Logout
-                </button>
-            </div>
-            
-            {/* Admin Main Body */}
-            <div className="flex-1 overflow-hidden p-4 md:p-6 relative">
-                 <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-purple-900/5 blur-[150px] pointer-events-none rounded-full"></div>
-                 <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-blue-900/5 blur-[150px] pointer-events-none rounded-full"></div>
-                 <AdminPanel />
-            </div>
-        </div>
+        <Suspense fallback={<div className="fixed inset-0 z-[60] bg-ink text-ink-muted p-10">Loading</div>}>
+          <AdminApp onExit={() => window.location.assign('/')} />
+        </Suspense>
       )}
 
       {/* Main App Content */}
@@ -412,7 +421,7 @@ export default function App() {
         <div className={`relative z-10 transition-opacity duration-500 ${appReady ? 'opacity-100' : 'opacity-0'}`}>
             <Navbar 
               onTriggerTerminal={() => setShowTerminal(true)}
-              onNavigate={() => setSelectedProject(null)}
+              onNavigate={handleCloseProject}
             />
 
             <main className="w-full pb-12">
@@ -422,7 +431,7 @@ export default function App() {
             <section id="workflow">
                 <Workflow />
             </section>
-            <Showcase onProjectSelect={setSelectedProject} />
+            <Showcase onProjectSelect={openProject} />
             <AchievementsGallery />
             <ContactGuestbookSection />
             </main>
@@ -432,11 +441,11 @@ export default function App() {
               ref={fixedSocialsRef} 
               className="fixed bottom-12 right-12 z-20 hidden md:flex flex-col items-center gap-6"
             >
-                {home.githubUrl && <SocialIcon href={home.githubUrl} icon={<Github size={20} />} />}
-                {home.linkedinUrl && <SocialIcon href={home.linkedinUrl} icon={<Linkedin size={20} />} />}
-                {home.instagramUrl && <SocialIcon href={home.instagramUrl} icon={<Instagram size={20} />} />}
-                {home.htbUrl && <SocialIcon href={home.htbUrl} icon={<Shield size={20} />} />}
-                {home.thmUrl && <SocialIcon href={home.thmUrl} icon={<TerminalIcon size={20} />} />}
+                {home.githubUrl && <SocialIcon label="GitHub" href={home.githubUrl} icon={<Github size={20} />} />}
+                {home.linkedinUrl && <SocialIcon label="LinkedIn" href={home.linkedinUrl} icon={<Linkedin size={20} />} />}
+                {home.instagramUrl && <SocialIcon label="Instagram" href={home.instagramUrl} icon={<Instagram size={20} />} />}
+                {home.htbUrl && <SocialIcon label="Hack The Box" href={home.htbUrl} icon={<Shield size={20} />} />}
+                {home.thmUrl && <SocialIcon label="TryHackMe" href={home.thmUrl} icon={<TerminalIcon size={20} />} />}
                 <div className="w-[1px] h-12 bg-gradient-to-b from-gray-800 to-transparent"></div>
             </div>
         </div>

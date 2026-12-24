@@ -1,81 +1,34 @@
-import { json, clientIp, isSameOrigin } from './_lib/session.mjs';
-import { getStore } from '@netlify/blobs';
+// Messages are stored on their own in Netlify Blobs, apart from site content,
+// so nothing a visitor sends can ever touch the content record.
+import crypto from 'node:crypto';
+import { endpoint, json, readBody } from './_lib/session.mjs';
+import { store } from './_lib/blob-json.mjs';
+import { countUp, networkOf } from './_lib/security-store.mjs';
+import { sendEmail } from './_lib/email.mjs';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-const RATE_MAX = 5;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HOUR = 60 * 60 * 1000;
 
-async function rateLimited(ip) {
-  const s = getStore('security');
-  const key = `contact:${ip}`;
-  const raw = (await s.get(key, { type: 'json' })) || { count: 0, first: Date.now() };
-  const now = Date.now();
-  if (now - raw.first > RATE_WINDOW_MS) {
-    await s.setJSON(key, { count: 1, first: now });
-    return false;
-  }
-  if (raw.count >= RATE_MAX) return true;
-  await s.setJSON(key, { count: raw.count + 1, first: raw.first });
-  return false;
-}
+export default endpoint({ methods: ['POST'], auth: false }, async ({ request, ip }) => {
+  const { name, email, message, website } = await readBody(request);
 
-export default async (request, context) => {
-  if (request.method !== 'POST') return json(405, { error: 'Method not allowed' });
-  if (!isSameOrigin(request)) return json(403, { error: 'Forbidden' });
-
-  const ip = clientIp(request, context);
-  if (await rateLimited(ip)) return json(429, { error: 'Too many messages sent. Please try again later.' });
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json(400, { error: 'Invalid request body' });
-  }
-
-  const { name, email, message, service, website } = body || {};
-
-  // Honeypot: a real visitor never fills this hidden field in.
+  // Honeypot: people never see this field, so only bots fill it in.
   if (website) return json(200, { ok: true });
 
-  if (typeof name !== 'string' || !name.trim() || name.length > 100) {
-    return json(400, { error: 'Invalid name' });
-  }
-  if (typeof email !== 'string' || !EMAIL_RE.test(email) || email.length > 200) {
-    return json(400, { error: 'Invalid email' });
-  }
-  if (typeof message !== 'string' || !message.trim() || message.length > 5000) {
-    return json(400, { error: 'Invalid message' });
-  }
+  const text = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+  if (!text(name, 100)) return json(400, { error: 'Please enter your name.' });
+  if (!text(email, 200) || !EMAIL.test(email.trim())) return json(400, { error: 'Please enter a valid email address.' });
+  if (!text(message, 5000)) return json(400, { error: 'Please enter a message of up to 5000 characters.' });
 
-  const binId = process.env.JSONBIN_BIN_ID;
-  const accessKey = process.env.JSONBIN_ACCESS_KEY;
-  if (!binId || !accessKey) return json(503, { error: 'Storage not configured' });
+  const own = await countUp(`contact:${networkOf(ip)}`, 5, HOUR);
+  const all = own.limited ? own : await countUp('contact-overall', 100, 24 * HOUR);
+  if (all.limited) return json(429, { error: 'Too many messages were sent. Please try again later or email me directly.' });
 
-  const entry = {
-    id: Date.now().toString(),
-    name: name.trim().slice(0, 100),
-    email: email.trim().slice(0, 200),
-    service: typeof service === 'string' ? service.slice(0, 100) : 'Direct Message',
-    message: message.trim().slice(0, 5000),
-    date: new Date().toLocaleDateString(),
-  };
-
-  try {
-    const existingRes = await fetch(`https://api.jsonbin.io/v3/b/${binId}/latest`, {
-      headers: { 'X-Access-Key': accessKey },
-    });
-    const existing = existingRes.ok ? (await existingRes.json()).record || {} : {};
-    const messages = [entry, ...(existing.messages || [])].slice(0, 500);
-
-    const res = await fetch(`https://api.jsonbin.io/v3/b/${binId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Key': accessKey },
-      body: JSON.stringify({ ...existing, messages }),
-    });
-    if (!res.ok) return json(502, { error: 'Failed to store message' });
-    return json(200, { ok: true });
-  } catch {
-    return json(500, { error: 'Failed to store message' });
-  }
-};
+  const oneLine = (s) => s.trim().replace(/[\r\n]+/g, ' ');
+  const at = Date.now();
+  const id = `${at}-${crypto.randomBytes(4).toString('hex')}`;
+  const entry = { id, name: oneLine(name), email: email.trim(), message: message.trim(), date: new Date(at).toISOString() };
+  await store('messages').setJSON(id, entry);
+  await sendEmail(entry); // the message is already safe if this fails
+  return json(200, { ok: true });
+});

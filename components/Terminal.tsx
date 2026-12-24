@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Minimize, Maximize, X, ShieldAlert } from 'lucide-react';
 import { TerminalLine } from '../types';
+import { useData } from './DataContext';
 
 interface TerminalModalProps {
   onClose: () => void;
@@ -11,13 +12,14 @@ interface TerminalModalProps {
 // Mock File System
 const FILE_SYSTEM: Record<string, string> = {
   'resume.pdf': '[BINARY DATA] Use the GUI to download the resume.',
-  'contact.txt': 'Email: ryanmuzi13@gmail.com\\nGitHub: github.com/Ryx13\\nLinkedIn: linkedin.com/in/ryxvoid',
+  'contact.txt': 'Email: {email}\nGitHub: github.com/Ryx13\nLinkedIn: linkedin.com/in/ryxvoid',
   'secrets.txt': 'ACCESS DENIED: Encrypted with AES-256.',
   'todo.list': '- Update portfolio\n- Learn Rust\n- Hack the planet',
-  'about.md': 'Ryan Dube (@ryxvoid)\\nOffensive Security · BSc Computer Science @ Wits\\nCerts: eJPT | ICCA | ISC2 CC\\nGoal: CPTS → Red Team Operator',
+  'about.md': 'Ryan Dube (@ryxvoid)\nOffensive Security · BSc Computer Science @ Wits\nCerts: eJPT | ICCA | ISC2 CC\nGoal: CPTS → Red Team Operator',
 };
 
 export const TerminalModal: React.FC<TerminalModalProps> = ({ onClose, onRequestAuth }) => {
+  const { home } = useData();
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<TerminalLine[]>([]);
   const [bootSequence, setBootSequence] = useState(true);
@@ -84,7 +86,7 @@ export const TerminalModal: React.FC<TerminalModalProps> = ({ onClose, onRequest
       case 'cat':
         if (args[1]) {
             if (FILE_SYSTEM[args[1]]) {
-                newHistory.push({ type: 'output', content: FILE_SYSTEM[args[1]] });
+                newHistory.push({ type: 'output', content: FILE_SYSTEM[args[1]].replace('{email}', home.emailAddress || '') });
             } else {
                 newHistory.push({ type: 'error', content: `cat: ${args[1]}: No such file or directory` });
             }

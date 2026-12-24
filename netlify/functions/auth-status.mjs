@@ -1,11 +1,6 @@
-import { getCookie, verifySessionToken, json } from './_lib/session.mjs';
-import { getSessionVersion } from './_lib/security-store.mjs';
+import { endpoint, json, requireAuth } from './_lib/session.mjs';
 
-export default async (request) => {
-  const token = getCookie(request);
-  const sessionVersion = await getSessionVersion();
-  const payload = verifySessionToken(token, sessionVersion);
-
-  if (!payload) return json(200, { authenticated: false });
-  return json(200, { authenticated: true, expiresAt: payload.exp, username: payload.u });
-};
+export default endpoint({ methods: ['GET'], auth: false }, async ({ request }) => {
+  const session = await requireAuth(request);
+  return json(200, session ? { authenticated: true, expiresAt: session.exp } : { authenticated: false });
+});

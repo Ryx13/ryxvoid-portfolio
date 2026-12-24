@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 're
 import { Project, ContentBlock } from '../types';
 import { CipherTitle } from './Layout';
 import { useData } from './DataContext';
+import { itemPath } from '../shared/item-path.mjs';
 import { 
   Code, ExternalLink, Globe, Layout, ArrowLeft, ArrowRight, Github, Layers, Star, Box, Cpu, FileText, Award, Smartphone, Server, Database, ChevronLeft, CheckCircle, Terminal, ChevronDown, ChevronUp, Calendar, Image as ImageIcon, BookOpen, User as UserIcon, X, Maximize, Copy, List
 } from 'lucide-react';
@@ -263,7 +264,7 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
                                 <div className="w-3 h-3 rounded-full bg-green-500/50" />
                             </div>
                             <span className="text-xs font-mono text-gray-500 uppercase">{block.language || 'TERMINAL'}</span>
-                            <Copy size={14} className="text-gray-600 cursor-pointer hover:text-white" onClick={() => navigator.clipboard.writeText(block.value)} />
+                            <button type="button" aria-label="Copy code" onClick={() => navigator.clipboard?.writeText(block.value)} className="p-1 text-gray-500 hover:text-white"><Copy size={14} /></button>
                         </div>
                         {/* Code Body */}
                         <div className="p-4 overflow-x-auto">
@@ -290,6 +291,7 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
         }
 
         // --- IMAGE BLOCK ---
+        else if (!block.value) return null;
         else {
             return ( 
                 <div key={idx} className={`mb-12 ${type === 'blog' ? 'w-full' : 'w-full'}`}>
@@ -330,7 +332,7 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
                             <div className="inline-block px-3 py-1 rounded-full bg-blue-500/20 text-blue-400 text-xs font-bold uppercase tracking-widest mb-4">
                                 {blogCategory} • {project.date}
                             </div>
-                            <h1 className="text-5xl md:text-7xl font-black text-white mb-6 tracking-tighter leading-none">{project.title}</h1>
+                            <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-white mb-6 tracking-tighter leading-[1.05] text-balance break-words">{project.title}</h1>
                             <p className="text-lg text-gray-400 font-medium flex items-center justify-center gap-2">
                                 <UserIcon size={16} className="text-gray-500" /> By {project.role} &bull; <BookOpen size={16} className="text-gray-500"/> {readTime}
                             </p>
@@ -366,7 +368,7 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
                             <div className="flex-1">
                                 <button onClick={handleExit} className="mb-12 flex items-center gap-2 text-gray-400 hover:text-white transition-colors"><ArrowLeft size={20} /> Back to Showcase</button>
                                 <div className="mb-16">
-                                    <h1 className="text-5xl md:text-6xl font-black text-white mb-6 tracking-tighter">{project.title}</h1>
+                                    <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-white mb-6 tracking-tighter text-balance break-words">{project.title}</h1>
                                     <p className="text-2xl text-midnight font-bold mb-10 tracking-tight">{project.role}</p>
                                 </div>
                                 <div className="space-y-4">{renderContentBlocks(project.contentBlocks, 'project')}</div>
@@ -376,7 +378,7 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
                                     <SpotlightCard className="bg-[#0a0a0a] border border-white/5 p-6 rounded-3xl" spotlightColor="rgba(139, 92, 246, 0.1)">
                                         <h3 className="text-lg font-bold text-white mb-6 flex items-center gap-2"><Star size={20} className="text-yellow-400" /> Key Features</h3>
                                         <ul className="space-y-4">{project.keyFeatures?.map((f, i) => (<li key={i} className="flex gap-3 text-sm text-gray-400"><CheckCircle size={16} className="text-midnight shrink-0" />{f}</li>))}</ul>
-                                        <div className="mt-8 space-y-3">{project.link && (<a href={project.link} target="_blank" className="flex items-center justify-center gap-2 w-full py-3 bg-midnight text-white font-bold rounded-xl hover:bg-midnight/80 transition-all"><Globe size={18} /> Live Website</a>)}{project.githubLink && (<a href={project.githubLink} target="_blank" className="flex items-center justify-center gap-2 w-full py-3 border border-white/10 text-white font-bold rounded-xl hover:bg-white/5 transition-all"><Github size={18} /> Source Code</a>)}</div>
+                                        <div className="mt-8 space-y-3">{project.link && (<a href={project.link} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full py-3 bg-midnight text-white font-bold rounded-xl hover:bg-midnight/80 transition-all"><Globe size={18} /> Live Website</a>)}{project.githubLink && (<a href={project.githubLink} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 w-full py-3 border border-white/10 text-white font-bold rounded-xl hover:bg-white/5 transition-all"><Github size={18} /> Source Code</a>)}</div>
                                     </SpotlightCard>
                                     <SpotlightCard className="bg-[#0a0a0a] border border-white/5 p-6 rounded-3xl" spotlightColor="rgba(59, 130, 246, 0.1)">
                                         <h3 className="text-lg font-bold text-white mb-4">Tech Stack</h3>
@@ -400,7 +402,12 @@ export const ProjectDetailView: React.FC<{ project: Project; onBack: () => void 
                   <div className="w-[90%] max-w-4xl mx-auto">
                      <button onClick={handleExit} className="mb-12 flex items-center gap-2 text-gray-400 hover:text-white transition-colors"><ArrowLeft size={20} /> Back to Showcase</button>
                      <h1 className="text-4xl font-bold text-white mb-8 text-center">{project.title}</h1>
-                     <div className="rounded-2xl border border-white/10 overflow-hidden bg-black/50"><img src={project.thumbnailUrl} className="w-full h-auto" alt="" /></div>
+                     <div className="rounded-2xl border border-white/10 overflow-hidden bg-black/50"><img src={project.thumbnailUrl} className="w-full h-auto" alt={`${project.title} certificate`} /></div>
+                     <div className="mt-10">
+                         <p className="text-purple-400 font-bold mb-6">{[project.role, project.date].filter(Boolean).join(', ')}</p>
+                         {renderContentBlocks(project.contentBlocks, 'blog')}
+                         {!!project.techStack?.length && <div className="flex flex-wrap gap-2">{project.techStack.map((tech) => <span key={tech} className="px-3 py-1.5 bg-white/5 border border-white/5 rounded-lg text-xs font-bold text-gray-300">{tech}</span>)}</div>}
+                     </div>
                   </div>
               </div>
           </div>
@@ -424,12 +431,24 @@ const TabButton: React.FC<{ active: boolean; onClick: () => void; label: string;
     </button>
 );
 
+// A real link, so it can be opened in a new tab, copied and found by Google,
+// while a plain click still opens the item in place.
+const cardLink = (item: Project, open: () => void) => ({
+  href: itemPath(item),
+  onClick: (e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open();
+  },
+});
+
 const RetroProjectCard: React.FC<{ item: Project; index: number; onClick: () => void }> = ({ item, index, onClick }) => {
   const layoutType = index % 3; // 0, 1, 2 for varied layouts
 
   return (
-    <div 
-      onClick={onClick}
+    <a
+      {...cardLink(item, onClick)}
+      aria-label={item.title}
       className="group relative h-[450px] bg-black border-t border-l border-r border-b border-white overflow-hidden cursor-pointer hover:bg-[#080808] transition-colors duration-300 flex flex-col"
     >
       {/* Layout 0: Number TL, Content TR, Image Bottom */}
@@ -449,7 +468,7 @@ const RetroProjectCard: React.FC<{ item: Project; index: number; onClick: () => 
 
           <div className="mt-auto w-full p-6 pt-0 h-[60%] relative z-10">
              <div className="w-full h-full overflow-hidden rounded-2xl border border-white/10 relative">
-                 <img src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
+                 <img loading="lazy" src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
              </div>
           </div>
@@ -461,7 +480,7 @@ const RetroProjectCard: React.FC<{ item: Project; index: number; onClick: () => 
         <>
            <div className="w-full p-6 pb-0 h-[55%] relative z-10">
               <div className="w-full h-full overflow-hidden rounded-2xl border border-white/10 relative">
-                 <img src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
+                 <img loading="lazy" src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
                  <div className="absolute inset-0 bg-gradient-to-b from-black/60 to-transparent"></div>
               </div>
           </div>
@@ -500,13 +519,13 @@ const RetroProjectCard: React.FC<{ item: Project; index: number; onClick: () => 
 
           <div className="absolute bottom-6 right-6 w-[80%] h-[60%] z-10">
              <div className="w-full h-full overflow-hidden rounded-2xl border border-white/10 relative z-0">
-                <img src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
+                <img loading="lazy" src={item.thumbnailUrl} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 opacity-80 group-hover:opacity-100" alt={item.title} />
                 <div className="absolute inset-0 bg-gradient-to-tr from-black/60 to-transparent"></div>
              </div>
           </div>
         </>
       )}
-    </div>
+    </a>
   );
 };
 
@@ -515,14 +534,15 @@ const MagazineBlogCard: React.FC<{ item: Project; onClick: () => void }> = ({ it
     const blogCategory = item.techStack?.[0]?.toUpperCase() || 'ARTICLE'; // Use first tech as category, default to 'ARTICLE'
 
     return (
-        <div 
-            onClick={onClick}
+        <a
+            {...cardLink(item, onClick)}
             className="group relative bg-[#0a0a0a] rounded-2xl overflow-hidden border border-white/10 p-6 
                        flex flex-col cursor-pointer hover:border-blue-500/50 transition-colors duration-300 shadow-lg"
         >
             {/* Thumbnail Image */}
             <div className="w-full h-48 overflow-hidden rounded-xl mb-6 border border-white/10">
                 <img 
+                    loading="lazy"
                     src={item.thumbnailUrl} 
                     alt={item.title} 
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" 
@@ -551,11 +571,11 @@ const MagazineBlogCard: React.FC<{ item: Project; onClick: () => void }> = ({ it
                 </p>
                 
                 <div className="mt-auto">
-                    <button className="text-blue-400 hover:text-blue-300 text-sm font-bold flex items-center gap-1 transition-colors">
+                    <span className="text-blue-400 hover:text-blue-300 text-sm font-bold flex items-center gap-1 transition-colors">
                         Read More <ArrowRight size={14} />
-                    </button>
+                    </span>
                 </div>
             </div>
-        </div>
+        </a>
     );
 };

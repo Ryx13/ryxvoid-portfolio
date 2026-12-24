@@ -1,5 +1,5 @@
-// Sends email through EmailJS from the server. EmailJS blocks this until you
-// turn on "Allow EmailJS API for non-browser applications" (Account > Security).
+// Sends email through EmailJS from the server. In EmailJS, Account > Security >
+// API Settings must be Server-side (or Hybrid), with EMAILJS_PRIVATE_KEY set here.
 // Never throws: callers must not depend on email being delivered.
 import { store, readJSON, updateJSON } from './blob-json.mjs';
 

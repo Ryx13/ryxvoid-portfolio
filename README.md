@@ -93,9 +93,10 @@ in git:
 | `JSONBIN_BIN_ID`, `JSONBIN_ACCESS_KEY` | Content storage |
 | `IMGBB_API_KEY` | Image uploads |
 | `EMAILJS_PUBLIC_KEY`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_SERVICE_ID` | Contact messages and alerts. The older `VITE_EMAILJS_*` names also work |
-| `EMAILJS_PRIVATE_KEY` | Only if EmailJS is set to require it |
+| `EMAILJS_PRIVATE_KEY` | From EmailJS, Account > API keys. Required by the Server-side setting |
 
-EmailJS must allow the API for non-browser applications (Account > Security).
+In EmailJS, under Account > Security > API Settings, choose **Server-side**. The default,
+**Client-side**, blocks requests from the server.
 
 ## Author
 

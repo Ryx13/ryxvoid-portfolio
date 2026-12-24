@@ -78,7 +78,7 @@ export function securityChecks({ checks }: SecurityData) {
       ok: checks.emailConfigured && mail?.ok === true,
       good: 'Email alerts work',
       bad: !checks.emailConfigured ? 'Email settings are missing' : !mail ? 'Email has not been tested yet' : `The last email failed. ${mail.error}`,
-      fix: !checks.emailConfigured || mail ? 'In EmailJS, open Account, then Security, and allow the API for non-browser applications. Then send a test below.' : 'Send a test email below.',
+      fix: !checks.emailConfigured || mail ? 'In EmailJS, open Account, then Security. Under API Settings choose Server-side, and put your private key in Netlify as EMAILJS_PRIVATE_KEY. Redeploy, then send a test email.' : 'Send a test email below.',
     },
   ];
 }
